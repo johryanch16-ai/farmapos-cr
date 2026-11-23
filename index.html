@@ -1,0 +1,1391 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FarmaPOS CR - Sistema Clínico Farmacéutico, Proveeduría & Análisis v4.3</title>
+  <meta name="description" content="Sistema POS Farmacéutico de Alta Precisión para Costa Rica. Diseño Clínico Claro, Hacienda v4.3, Proveeduría con Rangos de Stock, Clientes FE y Análisis de Ganancias.">
+  <link rel="stylesheet" href="./src/style.css">
+</head>
+<body>
+
+  <!-- Topbar Header Clínico Profesional -->
+  <header class="topbar">
+    <div class="brand-section">
+      <div class="logo-badge">Rx</div>
+      <div class="brand-info">
+        <h1>FarmaVida CR <span class="badge badge-libre">Hacienda v4.3</span></h1>
+        <span class="branch-tag" id="branch-info">
+          <span style="color: var(--brand-emerald);">●</span> Sucursal Escazú #01 • Caja 01 (Regente: Dra. Mariana Rojas)
+        </span>
+      </div>
+    </div>
+
+    <!-- Navegación Principal de Módulos -->
+    <nav class="main-nav-tabs" aria-label="Módulos del Sistema">
+      <button class="nav-module-tab active" data-view="pos" id="nav-tab-pos">
+        <span class="nav-tab-icon">🛒</span>
+        <span>Mostrador POS</span>
+        <kbd class="nav-kbd">F1</kbd>
+      </button>
+      <button class="nav-module-tab" data-view="proveeduria" id="nav-tab-proveeduria">
+        <span class="nav-tab-icon">📦</span>
+        <span>Proveeduría & Stock</span>
+        <span class="nav-alert-pill" id="nav-badge-faltantes" title="Productos bajo el límite de stock">0</span>
+        <kbd class="nav-kbd">F5</kbd>
+      </button>
+      <button class="nav-module-tab" data-view="clientes" id="nav-tab-clientes">
+        <span class="nav-tab-icon">👥</span>
+        <span>Clientes (FE CR)</span>
+        <kbd class="nav-kbd">F8</kbd>
+      </button>
+      <button class="nav-module-tab" data-view="analisis" id="nav-tab-analisis">
+        <span class="nav-tab-icon">📊</span>
+        <span>Análisis, Ganancias & Faltantes</span>
+        <kbd class="nav-kbd">F11</kbd>
+      </button>
+    </nav>
+
+    <div class="header-status-pills">
+      <button type="button" class="status-pill status-pill-clickable" id="btn-supabase-pill" title="Configurar conexión con Supabase (Base de datos en la nube)">
+        <span class="indicator-dot" id="supabase-indicator-dot"></span>
+        <span id="supabase-status-text">Supabase: Verificando...</span>
+      </button>
+
+      <div class="status-pill" id="hacienda-status-pill">
+        <span class="indicator-dot"></span>
+        <span id="hacienda-status-text">Hacienda ATV: En Línea</span>
+      </div>
+
+      <div class="status-pill">
+        <span style="color: var(--text-muted);">BCCR:</span>
+        <span class="bccr-rate-tag">₡518.50</span>
+      </div>
+
+      <button id="toggle-contingency-btn" class="toggle-contingency-btn" title="Simular caída de Internet / Hacienda (Contingencia v4.3)">
+        ⚡ Modo Contingencia
+      </button>
+
+      <div class="status-pill" id="live-clock" style="font-family: var(--font-mono);">
+        05:40:00 AM
+      </div>
+    </div>
+  </header>
+
+  <!-- ======================================================================= -->
+  <!-- VISTA 1: MOSTRADOR POS (VENTAS, CALCULADORA DOSIS Y TICKETS EN ESPERA)   -->
+  <!-- ======================================================================= -->
+  <main class="pos-container view-section active" id="view-pos">
+    
+    <!-- Left: Catalog & Intelligent Fuzzy Search -->
+    <section class="catalog-section">
+      <!-- Buscador Clínico Inteligente + Herramientas POS -->
+      <div class="search-box-card">
+        <div class="search-input-wrapper">
+          <span class="search-icon">🔍</span>
+          <input 
+            type="text" 
+            id="search-input" 
+            class="search-input" 
+            placeholder="Escanear código de barras o buscar por Nombre, Molécula Activa o CABYS (F1)..." 
+            autofocus
+            autocomplete="off"
+          />
+          <button type="button" class="btn-pos-utility" id="btn-open-dose-calc" title="Calculadora rápida de dosis y cajas para tratamiento">
+            🧮 Calc. Dosis
+          </button>
+          <span class="key-badge">F1 / Enter</span>
+        </div>
+
+        <div class="search-filters-chips">
+          <span class="chip active" data-filter="TODOS">Todos los Productos</span>
+          <span class="chip" data-filter="ANALGESICOS">Analgésicos</span>
+          <span class="chip" data-filter="ANTIBIOTICOS">Antibióticos</span>
+          <span class="chip" data-filter="CONTROLADOS">Psicotrópicos & Receta</span>
+          <span class="chip" data-filter="DERMO">Dermocosmética (13%)</span>
+          <span class="chip chip-warning" data-filter="BAJO_STOCK" id="chip-bajo-stock">⚠️ Bajo Límite Stock</span>
+        </div>
+      </div>
+
+      <!-- Barra de Tickets en Espera (Held Sales) cuando existen -->
+      <div id="held-tickets-bar" class="held-tickets-bar" style="display: none;">
+        <!-- Rendered by main.js -->
+      </div>
+
+      <!-- Live Search Results / FEFO Inventory -->
+      <div class="products-scroll-area" id="products-list">
+        <!-- Rendered by main.js -->
+      </div>
+    </section>
+
+    <!-- Center: Checkout Terminal Ticket & Fiscal Calculation -->
+    <section class="cart-ticket-card">
+      <div class="ticket-header">
+        <div class="ticket-type-selector">
+          <button class="type-btn active" id="btn-tipo-04" data-type="04">Tiquete Electrónico (04)</button>
+          <button class="type-btn" id="btn-tipo-01" data-type="01">Factura Electrónica (01)</button>
+        </div>
+
+        <div class="customer-selector-row">
+          <div class="customer-info-preview">
+            <span class="cust-name" id="current-customer-name">Cliente de Contado (Genérico)</span>
+            <span class="cust-details" id="current-customer-details">Cédula: No requerida • Sin convenio</span>
+          </div>
+          <div style="display: flex; gap: 6px;">
+            <button class="btn-change-cust" id="btn-open-cust-modal" title="Seleccionar cliente existente"><span class="key-badge">F3</span> Cambiar</button>
+            <button class="btn-change-cust btn-new-cust-inline" id="btn-quick-new-cust" title="Registrar nuevo cliente para Factura Electrónica">+ Nuevo FE</button>
+          </div>
+        </div>
+
+        <!-- Barra rápida de Utilidades del Ticket (Poner en Espera, Descuento Manual, Limpiar) -->
+        <div class="ticket-quick-tools">
+          <button type="button" class="btn-ticket-tool" id="btn-hold-ticket" title="Poner esta venta en espera para atender a otro cliente">
+            ⏸️ Poner en Espera <span class="badge-count" id="held-count-badge">0</span>
+          </button>
+          <div class="manual-disc-box" title="Aplicar descuento comercial adicional (%)">
+            <span>Desc. Extra %:</span>
+            <input type="number" id="pos-extra-discount" min="0" max="50" step="1" value="0">
+          </div>
+          <button type="button" class="btn-ticket-tool danger" id="btn-clear-cart" title="Vaciar ticket actual">
+            🗑️ Vaciar
+          </button>
+        </div>
+      </div>
+
+      <!-- Ticket Items Table -->
+      <div class="ticket-items-container">
+        <table class="ticket-table">
+          <thead>
+            <tr>
+              <th style="width: 78px;">Cant.</th>
+              <th>Descripción / Lote FEFO</th>
+              <th style="width: 50px; text-align: center;">IVA</th>
+              <th style="width: 95px; text-align: right;">Total</th>
+              <th style="width: 28px;"></th>
+            </tr>
+          </thead>
+          <tbody id="cart-items-tbody">
+            <!-- Rendered by main.js -->
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Ticket Fiscal Summary -->
+      <div class="ticket-summary">
+        <div class="summary-line">
+          <span>Subtotal Neto:</span>
+          <span id="summary-subtotal" class="font-mono">₡0.00</span>
+        </div>
+        <div class="summary-line" id="discount-row" style="display: none; color: var(--brand-emerald);">
+          <span>Descuento Aplicado (Convenio / Comercial):</span>
+          <span id="summary-discount" class="font-mono">-₡0.00</span>
+        </div>
+        <div class="summary-line tax-breakdown">
+          <span>IVA Medicamentos / Salud (1% - 4%):</span>
+          <span id="summary-iva2" class="font-mono">₡0.00</span>
+        </div>
+        <div class="summary-line tax-breakdown">
+          <span>IVA Tarifa General Bienes (13%):</span>
+          <span id="summary-iva13" class="font-mono">₡0.00</span>
+        </div>
+        <div class="summary-line profit-preview-line">
+          <span>Utilidad Estimada de esta Venta:</span>
+          <span id="summary-profit-preview" class="font-mono">₡0.00</span>
+        </div>
+        <div class="summary-total">
+          <span class="total-title">TOTAL A COBRAR:</span>
+          <div class="total-values-box">
+            <div class="total-amount-crc" id="summary-total-crc">₡0.00</div>
+            <div class="total-amount-usd" id="summary-total-usd">≈ $0.00 USD</div>
+          </div>
+        </div>
+
+        <button class="btn-checkout-fast" id="btn-fast-checkout">
+          <span class="key-badge" style="background: rgba(255,255,255,0.2); color: #fff; border-color: rgba(255,255,255,0.35);">F4 / F12</span>
+          <span>COBRAR Y EMITIR COMPROBANTE</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Right Column: Panel de Botones Profesionales POS (Atajos F1-F12) -->
+    <aside class="pos-actions-dock" id="pos-actions-dock">
+      <div class="dock-header">
+        <div class="dock-title-group">
+          <span class="dock-pulse-dot"></span>
+          <h2 class="dock-title">ACCIONES RÁPIDAS</h2>
+        </div>
+        <span class="dock-badge">F1 – F12</span>
+      </div>
+
+      <div class="dock-buttons-list">
+        <!-- F1: Mostrador / Búsqueda -->
+        <button class="pos-action-btn btn-action-pos active" id="btn-tab-pos" title="Buscar productos en mostrador (F1)">
+          <div class="action-btn-left">
+            <div class="action-icon-box cyan">🔍</div>
+            <div class="action-btn-text">
+              <span class="action-label">Mostrador POS</span>
+              <span class="action-sub">Catálogo y escáner</span>
+            </div>
+          </div>
+          <kbd class="action-kbd">F1</kbd>
+        </button>
+
+        <!-- F2: Bioequivalentes / Genéricos -->
+        <button class="pos-action-btn btn-action-bioeq" id="btn-tab-sustitutos" title="Buscar medicamentos genéricos bioequivalentes (F2)">
+          <div class="action-btn-left">
+            <div class="action-icon-box purple">💊</div>
+            <div class="action-btn-text">
+              <span class="action-label">Bioequivalentes</span>
+              <span class="action-sub">Sustitutos genéricos</span>
+            </div>
+          </div>
+          <kbd class="action-kbd">F2</kbd>
+        </button>
+
+        <!-- F3: Selección Rápida Paciente -->
+        <button class="pos-action-btn btn-action-client" id="btn-tab-paciente" title="Seleccionar paciente rápido (F3)">
+          <div class="action-btn-left">
+            <div class="action-icon-box blue">👤</div>
+            <div class="action-btn-text">
+              <span class="action-label">Asignar Cliente</span>
+              <span class="action-sub">Receptor y convenios</span>
+            </div>
+          </div>
+          <kbd class="action-kbd">F3</kbd>
+        </button>
+
+        <!-- F4: Formas de Pago -->
+        <button class="pos-action-btn btn-action-pay" id="btn-tab-pago" title="Seleccionar forma de pago (F4)">
+          <div class="action-btn-left">
+            <div class="action-icon-box emerald">💳</div>
+            <div class="action-btn-text">
+              <span class="action-label">Formas de Pago</span>
+              <span class="action-sub">Efectivo, Tarjeta, SINPE</span>
+            </div>
+          </div>
+          <kbd class="action-kbd">F4</kbd>
+        </button>
+
+        <!-- F5: Proveeduría e Inventario -->
+        <button class="pos-action-btn btn-action-prov" id="btn-tab-proveeduria" title="Abrir módulo de Proveeduría y Rangos de Inventario (F5)">
+          <div class="action-btn-left">
+            <div class="action-icon-box cyan">📦</div>
+            <div class="action-btn-text">
+              <span class="action-label">Proveeduría</span>
+              <span class="action-sub">Productos y faltantes</span>
+            </div>
+          </div>
+          <kbd class="action-kbd">F5</kbd>
+        </button>
+
+        <!-- F6: Calculadora de Dosis -->
+        <button class="pos-action-btn btn-action-prescription" id="btn-tab-receta" title="Calculadora de dosis médica y tratamiento (F6)">
+          <div class="action-btn-left">
+            <div class="action-icon-box amber">🧮</div>
+            <div class="action-btn-text">
+              <span class="action-label">Calculadora Dosis</span>
+              <span class="action-sub">Unidades por receta</span>
+            </div>
+          </div>
+          <kbd class="action-kbd">F6</kbd>
+        </button>
+
+        <!-- F7: Libro Psicotrópicos Salud -->
+        <button class="pos-action-btn btn-action-psico" id="btn-tab-psico" title="Libro oficial de psicotrópicos y estupefacientes (F7)">
+          <div class="action-btn-left">
+            <div class="action-icon-box rose">📑</div>
+            <div class="action-btn-text">
+              <span class="action-label">Psicotrópicos</span>
+              <span class="action-sub">Regencia Min. Salud</span>
+            </div>
+          </div>
+          <kbd class="action-kbd">F7</kbd>
+        </button>
+
+        <!-- F8: Directorio Clientes FE -->
+        <button class="pos-action-btn btn-action-client" id="btn-tab-clientes-fe" title="Gestión de Clientes para Facturación Electrónica CR (F8)">
+          <div class="action-btn-left">
+            <div class="action-icon-box purple">👥</div>
+            <div class="action-btn-text">
+              <span class="action-label">Padrón Clientes</span>
+              <span class="action-sub">Receptores Hacienda</span>
+            </div>
+          </div>
+          <kbd class="action-kbd">F8</kbd>
+        </button>
+
+        <!-- F10: Arqueo Ciego -->
+        <button class="pos-action-btn btn-action-arqueo" id="btn-tab-arqueo" title="Arqueo ciego y corte de turno X/Z (F10)">
+          <div class="action-btn-left">
+            <div class="action-icon-box indigo">🔒</div>
+            <div class="action-btn-text">
+              <span class="action-label">Arqueo de Caja</span>
+              <span class="action-sub">Cierre de turno X/Z</span>
+            </div>
+          </div>
+          <kbd class="action-kbd">F10</kbd>
+        </button>
+
+        <!-- F11: Análisis y Ganancias -->
+        <button class="pos-action-btn btn-action-prov" id="btn-tab-analisis-dock" title="Ver reportes de ganancias, ventas y faltantes (F11)">
+          <div class="action-btn-left">
+            <div class="action-icon-box emerald">📊</div>
+            <div class="action-btn-text">
+              <span class="action-label">Análisis & Ganancia</span>
+              <span class="action-sub">Rentabilidad y stock</span>
+            </div>
+          </div>
+          <kbd class="action-kbd">F11</kbd>
+        </button>
+
+        <!-- F12: Emitir Ticket Rápido (Acción Principal Destacada) -->
+        <button class="pos-action-btn btn-action-checkout" id="btn-tab-emitir" title="Emitir comprobante electrónico Hacienda v4.3 (F12)">
+          <div class="action-btn-left">
+            <div class="action-icon-box flash">⚡</div>
+            <div class="action-btn-text">
+              <span class="action-label">Facturar Rápido</span>
+              <span class="action-sub">Emisión inmediata</span>
+            </div>
+          </div>
+          <kbd class="action-kbd kbd-highlight">F12</kbd>
+        </button>
+      </div>
+    </aside>
+
+  </main>
+
+  <!-- ======================================================================= -->
+  <!-- VISTA 2: MÓDULO DE PROVEEDURÍA, COMPRAS E INVENTARIO CON RANGOS         -->
+  <!-- ======================================================================= -->
+  <section class="module-workspace view-section" id="view-proveeduria">
+    <!-- KPIs de Proveeduría -->
+    <div class="kpi-strip">
+      <div class="kpi-card">
+        <span class="kpi-label">Productos en Catálogo</span>
+        <span class="kpi-value" id="kpi-prov-total-prods">0</span>
+        <span class="kpi-sub">Con código CABYS y lote activo</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Unidades Totales en Bodega</span>
+        <span class="kpi-value" id="kpi-prov-total-units">0</span>
+        <span class="kpi-sub" id="kpi-prov-valor-costo">Costo inventario: ₡0.00</span>
+      </div>
+      <div class="kpi-card kpi-card-alert">
+        <span class="kpi-label">🚨 Productos Faltantes (Bajo el Límite)</span>
+        <span class="kpi-value kpi-rose" id="kpi-prov-alertas">0</span>
+        <span class="kpi-sub">Pasaron el rango mínimo configurado</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Proveedores / Droguerías</span>
+        <span class="kpi-value kpi-cyan" id="kpi-prov-suplidores">0</span>
+        <span class="kpi-sub">Suplidores autorizados Min. Salud</span>
+      </div>
+    </div>
+
+    <!-- APARTADO DESTACADO: PRODUCTOS FALTANTES / QUE PASARON EL LÍMITE DE RANGO -->
+    <div class="shortage-alert-panel" id="prov-shortage-panel">
+      <div class="shortage-panel-header">
+        <div class="shortage-title-wrap">
+          <span class="shortage-icon-badge">🚨</span>
+          <div>
+            <h3>Alerta de Abastecimiento: Productos Faltantes (Bajo el Límite de Rango)</h3>
+            <p>Estos artículos tienen existencias iguales o menores a su <b>Stock Mínimo</b> permitido y requieren reposición a proveeduría.</p>
+          </div>
+        </div>
+        <div class="header-actions-group">
+          <button type="button" class="btn-add-item" id="btn-restock-all-shortages">
+            📥 Reabastecer Todos al Stock Máximo Óptimo
+          </button>
+        </div>
+      </div>
+      <div class="shortage-cards-grid" id="prov-shortage-grid">
+        <!-- Populated by main.js -->
+      </div>
+    </div>
+
+    <div class="module-split-grid">
+      <!-- Panel Izquierdo: Formulario Completo de Registro de Producto en Proveeduría -->
+      <div class="module-form-card">
+        <div class="module-card-header">
+          <div>
+            <h2 id="prov-form-title">📦 Registro de Producto en Proveeduría</h2>
+            <p>Incluye datos comunes de farmacia, CABYS, costos, utilidad y rango de inventario [Mín - Máx]</p>
+          </div>
+          <button type="button" class="btn-secondary-sm" id="btn-reset-prod-form">Limpiar</button>
+        </div>
+
+        <form id="form-proveeduria-producto" class="precision-form" autocomplete="off">
+          <input type="hidden" id="prod-edit-id" value="">
+
+          <!-- Bloque 1: Identificación del Producto -->
+          <div class="form-section-title">1. Identificación Comercial y Farmacéutica</div>
+          <div class="form-grid-3">
+            <div class="form-field">
+              <label for="prod-codigo-barras">Código de Barras (EAN/GTIN) *</label>
+              <div class="input-with-btn">
+                <input type="text" id="prod-codigo-barras" required placeholder="Ej. 7441001209912">
+                <button type="button" class="btn-inline-gen" id="btn-gen-ean" title="Generar código EAN-13">EAN</button>
+              </div>
+            </div>
+            <div class="form-field">
+              <label for="prod-codigo-interno">Código Interno / SKU *</label>
+              <input type="text" id="prod-codigo-interno" required placeholder="Ej. MED-011">
+            </div>
+            <div class="form-field">
+              <label for="prod-unidad-medida">Unidad Medida (DGT) *</label>
+              <select id="prod-unidad-medida" required>
+                <option value="Unid">Unid - Unidad / Caja</option>
+                <option value="Fr">Fr - Frasco / Jarabe</option>
+                <option value="Amp">Amp - Ampolla / Vial</option>
+                <option value="Tb">Tb - Tubo / Crema</option>
+                <option value="Sp">Sp - Servicio Profesional</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="form-field">
+              <label for="prod-nombre-comercial">Nombre Comercial del Producto *</label>
+              <input type="text" id="prod-nombre-comercial" required placeholder="Ej. Enantyum / Neurobión / Cataflam">
+            </div>
+            <div class="form-field">
+              <label for="prod-principio-activo">Principio Activo / Molécula / Descripción *</label>
+              <input type="text" id="prod-principio-activo" required placeholder="Ej. Dexketoprofeno / Diclofenaco Potásico">
+            </div>
+          </div>
+
+          <div class="form-grid-3">
+            <div class="form-field">
+              <label for="prod-concentracion">Concentración / Contenido *</label>
+              <input type="text" id="prod-concentracion" required placeholder="Ej. 25 mg / 500 mg / 120 ml">
+            </div>
+            <div class="form-field">
+              <label for="prod-forma">Presentación / Empaque *</label>
+              <input type="text" id="prod-forma" required placeholder="Ej. Tabletas recubiertas (Caja x 20)">
+            </div>
+            <div class="form-field">
+              <label for="prod-registro-sanitario">Registro Sanitario Min. Salud</label>
+              <input type="text" id="prod-registro-sanitario" placeholder="Ej. M-CR-24-00419">
+            </div>
+          </div>
+
+          <!-- Bloque 2: Proveedor, Laboratorio y Clasificación -->
+          <div class="form-section-title">2. Suplidor, Laboratorio y Control Sanitario</div>
+          <div class="form-grid-2">
+            <div class="form-field">
+              <label for="prod-proveedor">Proveedor / Droguería Adjudicada *</label>
+              <div class="input-with-btn">
+                <select id="prod-proveedor" required></select>
+                <button type="button" class="btn-inline-gen" id="btn-open-new-prov" title="Registrar nueva droguería o proveedor">+ Prov</button>
+              </div>
+            </div>
+            <div class="form-field">
+              <label for="prod-laboratorio">Laboratorio / Marca Fabricante *</label>
+              <input type="text" id="prod-laboratorio" required placeholder="Ej. Laboratorios Stein / Bayer / Gutis">
+            </div>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="form-field">
+              <label for="prod-categoria-control">Categoría y Control de Despacho *</label>
+              <select id="prod-categoria-control" required>
+                <option value="LIBRE_VENTA">Libre Venta (OTC / Mostrador)</option>
+                <option value="RECETA_MEDICA">Requiere Receta Médica (Antibiótico / Crónico)</option>
+                <option value="PSICOTROPICO_LISTA_2">Psicotrópico / Estupefaciente Controlado (Regencia)</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label for="prod-ubicacion">Ubicación en Anaquel / Bodega *</label>
+              <input type="text" id="prod-ubicacion" required placeholder="Ej. Estante A-04 / Gaveta Antibióticos B-12">
+            </div>
+          </div>
+
+          <!-- Bloque 3: Clasificación Fiscal Hacienda v4.3 -->
+          <div class="form-section-title">3. Clasificación Tributaria Hacienda (CABYS & IVA)</div>
+          <div class="form-field">
+            <label for="prod-cabys-preset">Plantilla Rápida de Catálogo CABYS (Opcional)</label>
+            <select id="prod-cabys-preset">
+              <option value="">-- Seleccionar categoría CABYS sugerida o digitar manualmente abajo --</option>
+            </select>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="form-field">
+              <label for="prod-codigo-cabys">Código CABYS Oficial (13 dígitos) *</label>
+              <input type="text" id="prod-codigo-cabys" required maxlength="13" pattern="\d{13}" placeholder="Ej. 3526003010100" class="font-mono">
+            </div>
+            <div class="form-field">
+              <label for="prod-tarifa-iva">Tarifa de Impuesto IVA (DGT Hacienda) *</label>
+              <select id="prod-tarifa-iva" required>
+                <option value="2">2% - Medicamento Registrado / Materia Prima (Cód. 03)</option>
+                <option value="13">13% - Tarifa General Bienes / Dermocosmética (Cód. 08)</option>
+                <option value="1">1% - Canasta Básica Tributaria (Cód. 02)</option>
+                <option value="4">4% - Servicios de Salud / Clínicos (Cód. 04)</option>
+                <option value="0">0% - Exento de IVA (Cód. 01)</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Bloque 4: Costos, Utilidad y Precio de Venta -->
+          <div class="form-section-title">4. Costo de Proveeduría, Margen y Precio de Venta</div>
+          <div class="form-grid-3">
+            <div class="form-field">
+              <label for="prod-precio-costo">Costo Unitario Compra (₡) *</label>
+              <input type="number" id="prod-precio-costo" required min="1" step="0.01" placeholder="0.00" class="font-mono">
+            </div>
+            <div class="form-field">
+              <label for="prod-margen">% Margen Utilidad *</label>
+              <input type="number" id="prod-margen" required min="0" max="500" step="0.1" value="40" class="font-mono">
+            </div>
+            <div class="form-field">
+              <label for="prod-precio-venta">Precio Venta sin IVA (₡) *</label>
+              <input type="number" id="prod-precio-venta" required min="1" step="0.01" placeholder="0.00" class="font-mono">
+            </div>
+          </div>
+          <div class="price-preview-banner">
+            <span>Precio Final al Público en Mostrador (IVA Incluido):</span>
+            <strong id="prod-precio-final-preview" class="font-mono">₡0.00</strong>
+          </div>
+
+          <!-- Bloque 5: Lote Inicial FEFO y Rango de Inventario (Mínimo / Máximo) -->
+          <div class="form-section-title">5. Lote FEFO y Rango de Inventario (Límites Mínimo y Máximo)</div>
+          <div class="form-grid-2">
+            <div class="form-field">
+              <label for="prod-lote-num">Número de Lote *</label>
+              <input type="text" id="prod-lote-num" required placeholder="Ej. L-2026-11A" class="font-mono">
+            </div>
+            <div class="form-field">
+              <label for="prod-lote-vence">Fecha Vencimiento *</label>
+              <input type="date" id="prod-lote-vence" required>
+            </div>
+          </div>
+          <div class="form-grid-3">
+            <div class="form-field">
+              <label for="prod-stock-inicial">Stock Actual (Tenemos) *</label>
+              <input type="number" id="prod-stock-inicial" required min="0" step="1" value="25" class="font-mono">
+            </div>
+            <div class="form-field">
+              <label for="prod-punto-reorden">Límite Mínimo (Alerta) *</label>
+              <input type="number" id="prod-punto-reorden" required min="1" step="1" value="12" class="font-mono" title="Si el stock baja a este número o menos, saldrá en el apartado de Productos Faltantes">
+            </div>
+            <div class="form-field">
+              <label for="prod-stock-maximo">Límite Máximo (Óptimo) *</label>
+              <input type="number" id="prod-stock-maximo" required min="1" step="1" value="60" class="font-mono" title="Nivel máximo ideal de inventario para calcular cuánto pedir">
+            </div>
+          </div>
+
+          <div class="form-submit-row">
+            <button type="submit" class="btn-checkout-fast" style="width: 100%; margin-top: 4px;" id="btn-submit-prod">
+              💾 GUARDAR PRODUCTO Y RANGO DE INVENTARIO
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Panel Derecho: Inventario General, Lotes FEFO y Proveedores -->
+      <div class="module-list-card">
+        <div class="module-card-header">
+          <div>
+            <h2>📋 Catálogo Maestro de Inventario & Rango de Existencias</h2>
+            <p>Monitoreo de stock actual vs rango [Mínimo – Máximo], lotes FEFO, costos y utilidad</p>
+          </div>
+          <div class="header-actions-group">
+            <button type="button" class="btn-bioeq" id="btn-open-lote-modal">📥 + Ingresar Compra / Lote</button>
+            <button type="button" class="btn-secondary-sm" id="btn-open-prov-list-modal">🏢 Proveedores</button>
+          </div>
+        </div>
+
+        <div class="module-filter-bar">
+          <input type="text" id="prov-search-input" class="module-search-input" placeholder="Filtrar por nombre, principio activo, código de barras, CABYS o proveedor...">
+          <select id="prov-filter-supplier" class="module-select-filter">
+            <option value="TODOS">Todos los Proveedores</option>
+          </select>
+          <select id="prov-filter-stock-status" class="module-select-filter">
+            <option value="TODOS">Todos los Niveles Stock</option>
+            <option value="FALTANTES">🚨 Solo Faltantes (Bajo el Límite)</option>
+            <option value="OPTIMO">✅ En Rango Óptimo</option>
+          </select>
+        </div>
+
+        <div class="table-scroll-wrapper">
+          <table class="table-data-custom">
+            <thead>
+              <tr>
+                <th>Código / CABYS</th>
+                <th>Producto & Principio Activo</th>
+                <th>Proveedor / Lab.</th>
+                <th>Lote FEFO / Vence</th>
+                <th style="text-align: center;">Stock vs Rango [Mín-Máx]</th>
+                <th style="text-align: right;">Costo / Venta / Margen</th>
+                <th style="text-align: center;">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="prov-inventory-tbody">
+              <!-- Populated by main.js -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================================================================= -->
+  <!-- VISTA 3: DIRECTORIO Y REGISTRO DE CLIENTES (FACTURACIÓN ELECTRÓNICA CR) -->
+  <!-- ======================================================================= -->
+  <section class="module-workspace view-section" id="view-clientes">
+    <!-- KPIs de Clientes -->
+    <div class="kpi-strip">
+      <div class="kpi-card">
+        <span class="kpi-label">Total Clientes Registrados</span>
+        <span class="kpi-value" id="kpi-cli-total">0</span>
+        <span class="kpi-sub">Aptos para Factura Electrónica v4.3</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Cédulas Físicas / Jurídicas</span>
+        <span class="kpi-value kpi-cyan" id="kpi-cli-tipos">0 / 0</span>
+        <span class="kpi-sub">Validación formato DGT Costa Rica</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Con Convenio / Aseguradora</span>
+        <span class="kpi-value" style="color: var(--brand-emerald);" id="kpi-cli-convenios">0</span>
+        <span class="kpi-sub">Descuento automático en caja</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Pacientes Crónicos / Seguimiento</span>
+        <span class="kpi-value kpi-amber" id="kpi-cli-cronicos">0</span>
+        <span class="kpi-sub">Farmacovigilancia activa</span>
+      </div>
+    </div>
+
+    <div class="module-split-grid">
+      <!-- Panel Izquierdo: Formulario Oficial de Cliente para Facturación Electrónica CR -->
+      <div class="module-form-card">
+        <div class="module-card-header">
+          <div>
+            <h2 id="cli-form-title">👥 Registro de Cliente (Receptor Factura Electrónica CR)</h2>
+            <p>Todos los campos requeridos por el Ministerio de Hacienda (Anexo y Estructuras v4.3)</p>
+          </div>
+          <button type="button" class="btn-secondary-sm" id="btn-reset-cli-form">Limpiar</button>
+        </div>
+
+        <form id="form-cliente-fe" class="precision-form" autocomplete="off">
+          <input type="hidden" id="cli-edit-id" value="">
+
+          <!-- Bloque 1: Identificación Tributaria DGT -->
+          <div class="form-section-title">1. Identificación Tributaria ante Ministerio de Hacienda</div>
+          <div class="form-grid-2">
+            <div class="form-field">
+              <label for="cli-tipo-id">Tipo de Identificación (DGT) *</label>
+              <select id="cli-tipo-id" required>
+                <option value="01">01 - Cédula Física (9 dígitos)</option>
+                <option value="02">02 - Cédula Jurídica (10 dígitos)</option>
+                <option value="03">03 - DIMEX (11 o 12 dígitos)</option>
+                <option value="04">04 - NITE (10 dígitos)</option>
+                <option value="05">05 - Extranjero No Domiciliado / Pasaporte</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label for="cli-identificacion">Número de Identificación / Cédula *</label>
+              <input type="text" id="cli-identificacion" required placeholder="Ej. 1-1452-0899 o 3-101-554433" class="font-mono">
+              <small class="field-hint" id="cli-id-hint">Formato Cédula Física: 9 dígitos (con o sin guiones)</small>
+            </div>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="form-field">
+              <label for="cli-nombre">Nombre Completo o Razón Social *</label>
+              <input type="text" id="cli-nombre" required placeholder="Nombre exacto inscrito en el Registro / Tributación">
+            </div>
+            <div class="form-field">
+              <label for="cli-nombre-comercial">Nombre Comercial / Fantasía (Opcional)</label>
+              <input type="text" id="cli-nombre-comercial" placeholder="Ej. Farmacia o Empresa Comercial">
+            </div>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="form-field">
+              <label for="cli-actividad-cod">Código Actividad Económica Receptor (CIIU4) *</label>
+              <input type="text" id="cli-actividad-cod" required maxlength="6" placeholder="Ej. 477201 / 620101 / 862001" value="477201" class="font-mono">
+            </div>
+            <div class="form-field">
+              <label for="cli-actividad-preset">Actividades Económicas Frecuentes (Hacienda)</label>
+              <select id="cli-actividad-preset">
+                <option value="477201|Venta al por menor de productos farmacéuticos y medicinales">477201 - Comercio Farmacéutico / Salud</option>
+                <option value="862001|Actividades de consulta y tratamiento por médicos generales y especialistas">862001 - Consultorio Médico / Clínica</option>
+                <option value="862002|Actividades de odontología">862002 - Clínica Odontológica</option>
+                <option value="620101|Consultoría y desarrollo de sistemas informáticos">620101 - Servicios Profesionales / TI</option>
+                <option value="692001|Actividades de contabilidad, teneduría de libros y auditoría">692001 - Despacho Contable / Financiero</option>
+                <option value="410001|Construcción de edificios residenciales y no residenciales">410001 - Constructora / Ingeniería</option>
+                <option value="000000|Consumidor Final (Sin acreditación tributaria directa)">000000 - Consumidor Final / Particular</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Bloque 2: Contacto para Recepción de Comprobantes XML/PDF -->
+          <div class="form-section-title">2. Contacto para Envío de Factura Electrónica (XML y PDF)</div>
+          <div class="form-grid-3">
+            <div class="form-field">
+              <label for="cli-email">Correo Electrónico Facturación (XML) *</label>
+              <input type="email" id="cli-email" required placeholder="cliente@dominio.com">
+            </div>
+            <div class="form-field">
+              <label for="cli-email-copia">Correo Copia / Contabilidad (CC)</label>
+              <input type="email" id="cli-email-copia" placeholder="facturas@empresa.cr">
+            </div>
+            <div class="form-field">
+              <label for="cli-telefono">Teléfono (+506) *</label>
+              <div class="input-with-prefix">
+                <span class="input-prefix">+506</span>
+                <input type="text" id="cli-telefono" required placeholder="8888-8888" class="font-mono">
+              </div>
+            </div>
+          </div>
+
+          <!-- Bloque 3: Ubicación Geográfica Oficial DGT Costa Rica -->
+          <div class="form-section-title">3. Domicilio Fiscal (División Territorial Administrativa CR)</div>
+          <div class="form-grid-4">
+            <div class="form-field">
+              <label for="cli-provincia">Provincia *</label>
+              <select id="cli-provincia" required></select>
+            </div>
+            <div class="form-field">
+              <label for="cli-canton">Cantón *</label>
+              <select id="cli-canton" required></select>
+            </div>
+            <div class="form-field">
+              <label for="cli-distrito">Distrito *</label>
+              <select id="cli-distrito" required></select>
+            </div>
+            <div class="form-field">
+              <label for="cli-barrio">Barrio / Urbanización</label>
+              <input type="text" id="cli-barrio" placeholder="Ej. Los Laureles">
+            </div>
+          </div>
+
+          <div class="form-field">
+            <label for="cli-otras-senas">Otras Señas Exactas (Requerido para Factura Electrónica) *</label>
+            <input type="text" id="cli-otras-senas" required placeholder="Ej. 200 metros norte de la Iglesia Católica, edificio esquinero local #2">
+          </div>
+
+          <!-- Bloque 4: Condiciones Comerciales, Crédito y Convenios -->
+          <div class="form-section-title">4. Condición de Venta, Convenio Aseguradora y Expediente</div>
+          <div class="form-grid-3">
+            <div class="form-field">
+              <label for="cli-condicion-venta">Condición de Venta (DGT) *</label>
+              <select id="cli-condicion-venta" required>
+                <option value="01">01 - Contado</option>
+                <option value="02">02 - Crédito</option>
+                <option value="03">03 - Consignación</option>
+                <option value="04">04 - Apartado</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label for="cli-plazo-credito">Plazo Crédito (Días)</label>
+              <input type="number" id="cli-plazo-credito" min="0" max="180" value="0" class="font-mono">
+            </div>
+            <div class="form-field">
+              <label for="cli-convenio-select">Convenio / Aseguradora</label>
+              <select id="cli-convenio-select">
+                <option value="Ninguno|0">Sin Convenio (0%)</option>
+                <option value="MediSmart (15% Cobertura)|15">MediSmart (15% Descuento)</option>
+                <option value="INS Salud / Red Médica (20%)|20">INS Salud (20% Descuento)</option>
+                <option value="Pan-American Life PALIG (10%)|10">PALIG Seguros (10% Descuento)</option>
+                <option value="Ciudadano de Oro / Adulto Mayor (10%)|10">Ciudadano de Oro (10% Descuento)</option>
+                <option value="Crédito Corporativo (5%)|5">Convenio Corporativo (5% Descuento)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="form-field">
+              <label for="cli-diagnostico">Seguimiento Farmacéutico / Crónico (Opcional)</label>
+              <input type="text" id="cli-diagnostico" placeholder="Ej. Hipertensión Arterial / Diabetes Tipo 2">
+            </div>
+            <div class="form-field" style="justify-content: flex-end;">
+              <label class="checkbox-inline-card">
+                <input type="checkbox" id="cli-assign-after-save" checked>
+                <span>Seleccionar automáticamente en el Mostrador POS al guardar</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="form-submit-row">
+            <button type="submit" class="btn-checkout-fast" style="width: 100%; margin-top: 4px;" id="btn-submit-cli">
+              💾 REGISTRAR CLIENTE PARA FACTURACIÓN ELECTRÓNICA
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Panel Derecho: Directorio de Clientes Registrados -->
+      <div class="module-list-card">
+        <div class="module-card-header">
+          <div>
+            <h2>📋 Padrón de Clientes y Receptores Electrónicos</h2>
+            <p>Seleccione cualquier cliente para asignarlo a una Factura Electrónica (01) en el POS</p>
+          </div>
+        </div>
+
+        <div class="module-filter-bar">
+          <input type="text" id="cli-search-input" class="module-search-input" placeholder="Buscar cliente por número de cédula, nombre, razón social, correo o teléfono...">
+          <select id="cli-filter-tipo" class="module-select-filter">
+            <option value="TODOS">Todos los Tipos ID</option>
+            <option value="01">01 - Cédula Física</option>
+            <option value="02">02 - Cédula Jurídica</option>
+            <option value="03">03 - DIMEX</option>
+            <option value="04">04 - NITE</option>
+          </select>
+        </div>
+
+        <div class="table-scroll-wrapper">
+          <table class="table-data-custom">
+            <thead>
+              <tr>
+                <th>Identificación / Tipo</th>
+                <th>Nombre / Razón Social & Actividad</th>
+                <th>Correo XML & Teléfono</th>
+                <th>Domicilio Fiscal (CR)</th>
+                <th>Condición / Convenio</th>
+                <th style="text-align: center;">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="cli-directory-tbody">
+              <!-- Populated by main.js -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================================================================= -->
+  <!-- VISTA 4: ANÁLISIS DE PRODUCTOS VENDIDOS, GANANCIAS E INVENTARIO CRÍTICO -->
+  <!-- ======================================================================= -->
+  <section class="module-workspace view-section" id="view-analisis">
+    <!-- KPIs Financieros y de Inventario -->
+    <div class="kpi-strip">
+      <div class="kpi-card">
+        <span class="kpi-label">Total Ventas Facturadas</span>
+        <span class="kpi-value kpi-cyan" id="kpi-ana-ventas">₡0.00</span>
+        <span class="kpi-sub" id="kpi-ana-tickets-count">0 comprobantes emitidos</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Costo de Productos Vendidos</span>
+        <span class="kpi-value" id="kpi-ana-costos">₡0.00</span>
+        <span class="kpi-sub" id="kpi-ana-iva-total">IVA recaudado: ₡0.00</span>
+      </div>
+      <div class="kpi-card kpi-card-profit">
+        <span class="kpi-label">💰 Ganancia Neta Real (Utilidad)</span>
+        <span class="kpi-value" style="color: var(--brand-emerald);" id="kpi-ana-ganancia">₡0.00</span>
+        <span class="kpi-sub" id="kpi-ana-margen-prom">Margen promedio: 0%</span>
+      </div>
+      <div class="kpi-card kpi-card-alert">
+        <span class="kpi-label">🚨 Productos Bajo el Límite (Faltantes)</span>
+        <span class="kpi-value kpi-rose" id="kpi-ana-faltantes-count">0</span>
+        <span class="kpi-sub" id="kpi-ana-costo-reposicion">Inversión reposición: ₡0.00</span>
+      </div>
+    </div>
+
+    <!-- SECCIÓN 1: ESPACIO DE INVENTARIO DE PRODUCTOS FALTANTES (PASARON EL LÍMITE) -->
+    <div class="module-list-card">
+      <div class="module-card-header">
+        <div>
+          <h2>🚨 Control de Rango de Inventario: Productos Faltantes (Pasaron el Límite Mínimo)</h2>
+          <p>Listado automático de medicamentos y artículos donde la existencia actual (<b>Tenemos</b>) es igual o inferior al <b>Límite Mínimo</b> configurado. Puede ajustar el rango directamente o abastecer.</p>
+        </div>
+        <div class="header-actions-group">
+          <button type="button" class="btn-add-item" id="btn-ana-restock-all">
+            📥 Abastecer Todos los Faltantes
+          </button>
+        </div>
+      </div>
+
+      <div class="table-scroll-wrapper" style="max-height: 320px;">
+        <table class="table-data-custom">
+          <thead>
+            <tr>
+              <th>Código / Producto</th>
+              <th>Proveedor / Droguería</th>
+              <th style="text-align: center;">Tenemos (Actual)</th>
+              <th style="text-align: center;">Rango Configurado [Mín – Máx]</th>
+              <th style="text-align: center;">Estado del Límite</th>
+              <th style="text-align: center;">Unidades que Faltan</th>
+              <th style="text-align: right;">Costo Reposición</th>
+              <th style="text-align: center;">Acción Rápida</th>
+            </tr>
+          </thead>
+          <tbody id="ana-shortages-tbody">
+            <!-- Populated by main.js -->
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- SECCIÓN 2: DESGLOSE DE PRODUCTOS VENDIDOS Y GANANCIAS + HISTORIAL DE COMPROBANTES -->
+    <div class="module-split-grid">
+      <!-- Izquierda: Ranking de Productos Vendidos y Ganancia Neta -->
+      <div class="module-list-card">
+        <div class="module-card-header">
+          <div>
+            <h2>📈 Análisis de Productos Vendidos y Ganancias Reales</h2>
+            <p>Desglose por artículo de unidades desplazadas, ingreso neto, costo de compra y utilidad libre</p>
+          </div>
+        </div>
+        <div class="table-scroll-wrapper" style="max-height: 420px;">
+          <table class="table-data-custom">
+            <thead>
+              <tr>
+                <th>Producto / Medicamento</th>
+                <th style="text-align: center;">Unid. Vendidas</th>
+                <th style="text-align: right;">Ingreso Ventas</th>
+                <th style="text-align: right;">Costo Total</th>
+                <th style="text-align: right;">Ganancia Neta</th>
+                <th style="text-align: center;">% Utilidad</th>
+              </tr>
+            </thead>
+            <tbody id="ana-products-sold-tbody">
+              <!-- Populated by main.js -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Derecha: Bitácora de Facturas Emitidas (con Reimpresión y Nota de Crédito 03) -->
+      <div class="module-list-card">
+        <div class="module-card-header">
+          <div>
+            <h2>🧾 Historial de Facturas y Tiquetes Electrónicos</h2>
+            <p>Auditoría de ventas por cliente, método de pago, ganancia por ticket y Notas de Crédito (03)</p>
+          </div>
+        </div>
+        <div class="table-scroll-wrapper" style="max-height: 420px;">
+          <table class="table-data-custom">
+            <thead>
+              <tr>
+                <th>Consecutivo / Fecha</th>
+                <th>Cliente Receptor</th>
+                <th style="text-align: right;">Total Cobrado</th>
+                <th style="text-align: right;">Ganancia</th>
+                <th style="text-align: center;">Estado / Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="ana-invoices-tbody">
+              <!-- Populated by main.js -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= MODALS ================= -->
+
+  <!-- Modal 1: Payment Methods & Cash Register -->
+  <div class="modal-overlay" id="modal-payment">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>💳 Cobro de Transacción en Mostrador <span class="key-badge">F4 / F12</span></h3>
+        <button class="modal-close-btn" data-close="modal-payment">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="payment-methods-grid">
+          <div class="method-choice-card active" data-method="01">
+            <div class="method-icon">💵</div>
+            <div class="method-name">Efectivo (01)</div>
+          </div>
+          <div class="method-choice-card" data-method="02">
+            <div class="method-icon">💳</div>
+            <div class="method-name">Tarjeta (02)</div>
+          </div>
+          <div class="method-choice-card" data-method="04">
+            <div class="method-icon">📱</div>
+            <div class="method-name">SINPE Móvil (04)</div>
+          </div>
+          <div class="method-choice-card" data-method="05">
+            <div class="method-icon">🤝</div>
+            <div class="method-name">Fianza/Crédito (05)</div>
+          </div>
+        </div>
+
+        <div class="payment-input-group">
+          <label>Monto Total a Cobrar:</label>
+          <div style="font-size: 28px; font-weight: 800; color: var(--brand-emerald); font-family: var(--font-mono); letter-spacing: -0.02em;" id="modal-pay-total">
+            ₡0.00
+          </div>
+        </div>
+
+        <div class="payment-input-group" id="cash-payment-section">
+          <label>Monto Recibido en Efectivo (₡):</label>
+          <input type="number" id="cash-received-input" class="payment-input" placeholder="0.00">
+          <div class="quick-cash-buttons">
+            <button class="quick-cash-btn" data-val="exacto">Exacto</button>
+            <button class="quick-cash-btn" data-val="5000">₡5,000</button>
+            <button class="quick-cash-btn" data-val="10000">₡10,000</button>
+            <button class="quick-cash-btn" data-val="20000">₡20,000</button>
+            <button class="quick-cash-btn" data-val="50000">₡50,000</button>
+          </div>
+          <div class="change-due-box">
+            <span>Vuelto a entregar al cliente:</span>
+            <span class="change-amount" id="change-amount-display">₡0.00</span>
+          </div>
+        </div>
+
+        <div class="payment-input-group" id="sinpe-payment-section" style="display: none;">
+          <label>Teléfono Emisor o Comprobante SINPE Móvil:</label>
+          <input type="text" id="sinpe-reference-input" class="payment-input" placeholder="Ej. 8899-4412 / Comprobante #98412">
+        </div>
+
+        <div style="margin-top: 22px;">
+          <button class="btn-checkout-fast" id="btn-confirm-payment" style="width: 100%;">
+            <span class="key-badge" style="background: rgba(255,255,255,0.2); color: #fff;">F12</span> EMITIR COMPROBANTE HACIENDA V4.3
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 2: Thermal Receipt ESC/POS Simulation -->
+  <div class="modal-overlay" id="modal-receipt">
+    <div class="modal-card" style="max-width: 440px;">
+      <div class="modal-header">
+        <h3>🧾 Comprobante Fiscal Térmico (80mm)</h3>
+        <button class="modal-close-btn" data-close="modal-receipt">✕</button>
+      </div>
+      <div class="modal-body" style="background: #f1f5f9; padding: 20px;">
+        <div class="receipt-paper" id="receipt-content">
+          <!-- Populated by main.js -->
+        </div>
+        <div style="margin-top: 18px; display: flex; gap: 10px;">
+          <button class="btn-add-item" style="flex: 1; justify-content: center;" onclick="window.print()">🖨️ Imprimir ESC/POS</button>
+          <button class="btn-bioeq" style="flex: 1; justify-content: center;" data-close="modal-receipt">Cerrar [ESC]</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 3: Bioequivalents / Generic Substitutes (F2) -->
+  <div class="modal-overlay" id="modal-bioeq">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>💊 Sustitutos Bioequivalentes & Genéricos <span class="key-badge">F2</span></h3>
+        <button class="modal-close-btn" data-close="modal-bioeq">✕</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size: 13px; color: var(--text-secondary); margin-bottom: 16px;">
+          Alternativas terapéuticas aprobadas con igual principio activo y concentración para optimizar el ahorro del paciente:
+        </p>
+        <div id="bioeq-list-container" style="display: flex; flex-direction: column; gap: 10px;">
+          <!-- Populated by main.js -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 4: Patient Record / Insurance Agreements (F3) -->
+  <div class="modal-overlay" id="modal-customer">
+    <div class="modal-card" style="max-width: 680px;">
+      <div class="modal-header">
+        <h3>👤 Seleccionar Cliente / Receptor Fiscal <span class="key-badge">F3</span></h3>
+        <div style="display: flex; gap: 8px; align-items: center;">
+          <button class="btn-add-item" id="btn-modal-goto-new-client" style="padding: 6px 12px; font-size: 12px;">+ Registrar Nuevo Cliente FE</button>
+          <button class="modal-close-btn" data-close="modal-customer">✕</button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <div style="display: flex; flex-direction: column; gap: 10px;" id="customer-cards-container">
+          <!-- Populated by main.js -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 5: Controlled Drugs Book / Ministerio de Salud (F7) -->
+  <div class="modal-overlay" id="modal-psico">
+    <div class="modal-card" style="max-width: 820px;">
+      <div class="modal-header">
+        <h3>📑 Libro Digital de Psicotrópicos y Estupefacientes (Ministerio de Salud)</h3>
+        <button class="modal-close-btn" data-close="modal-psico">✕</button>
+      </div>
+      <div class="modal-body">
+        <div style="margin-bottom: 14px; font-size: 12px; color: var(--brand-emerald); font-weight: 600; display: flex; justify-content: space-between;">
+          <span>Regente Responsable: Dra. Mariana Rojas V. (Col. #4512)</span>
+          <span>Sucursal Escazú #01</span>
+        </div>
+        <table class="table-data-custom">
+          <thead>
+            <tr>
+              <th>Fecha/Hora</th>
+              <th>Medicamento / Lote</th>
+              <th>Movimiento</th>
+              <th>Receta / Médico</th>
+              <th>Paciente</th>
+              <th>Cant.</th>
+              <th>Saldo</th>
+            </tr>
+          </thead>
+          <tbody id="psico-table-body">
+            <!-- Populated by main.js -->
+          </tbody>
+        </table>
+        <div style="margin-top: 16px; text-align: right;">
+          <button class="btn-add-item" onclick="alert('Libro Oficial de Psicotrópicos exportado en formato reglamentario firmado con certificado digital para el Ministerio de Salud.');">
+            📥 Exportar Libro Digital (PDF / XML)
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 6: Blind Cash Audit / Arqueo Ciego (F10) -->
+  <div class="modal-overlay" id="modal-arqueo">
+    <div class="modal-card" style="max-width: 500px;">
+      <div class="modal-header">
+        <h3>🔒 Arqueo Ciego de Caja <span class="key-badge">F10</span></h3>
+        <button class="modal-close-btn" data-close="modal-arqueo">✕</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size: 13px; color: var(--text-secondary); margin-bottom: 16px;">
+          Por seguridad y auditoría de turno, digite los montos físicos contados en gaveta sin visualización de los saldos teóricos del sistema:
+        </p>
+        <div class="payment-input-group">
+          <label>Total Efectivo en Colones (₡):</label>
+          <input type="number" id="arqueo-colones" class="payment-input" placeholder="0.00">
+        </div>
+        <div class="payment-input-group">
+          <label>Total Dólares en Efectivo ($):</label>
+          <input type="number" id="arqueo-dolares" class="payment-input" placeholder="0.00">
+        </div>
+        <div class="payment-input-group">
+          <label>Observaciones de Cierre / Faltantes:</label>
+          <textarea id="arqueo-obs" class="payment-input" style="font-size: 13px; height: 60px;" placeholder="Notas de auditoría..."></textarea>
+        </div>
+        <button class="btn-checkout-fast" id="btn-save-arqueo" style="width: 100%; margin-top: 12px;">
+          🔐 Registrar Arqueo y Emitir Cierre X/Z
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 7: Ingreso de Nuevo Lote / Factura de Compra de Proveeduría -->
+  <div class="modal-overlay" id="modal-ingreso-lote">
+    <div class="modal-card" style="max-width: 540px;">
+      <div class="modal-header">
+        <h3>📥 Recepción de Mercadería / Abastecer Stock FEFO</h3>
+        <button class="modal-close-btn" data-close="modal-ingreso-lote">✕</button>
+      </div>
+      <div class="modal-body">
+        <form id="form-ingreso-lote" class="precision-form">
+          <div class="form-field">
+            <label for="lote-prod-select">Producto a Abastecer *</label>
+            <select id="lote-prod-select" required></select>
+          </div>
+          <div class="form-grid-2">
+            <div class="form-field">
+              <label for="lote-num-input">Número de Lote *</label>
+              <input type="text" id="lote-num-input" required placeholder="Ej. L-2026-99B" class="font-mono">
+            </div>
+            <div class="form-field">
+              <label for="lote-vence-input">Fecha de Vencimiento *</label>
+              <input type="date" id="lote-vence-input" required>
+            </div>
+          </div>
+          <div class="form-grid-2">
+            <div class="form-field">
+              <label for="lote-cant-input">Cantidad Recibida (Unidades) *</label>
+              <input type="number" id="lote-cant-input" required min="1" value="30" class="font-mono">
+            </div>
+            <div class="form-field">
+              <label for="lote-factura-input">N° Factura Proveedor</label>
+              <input type="text" id="lote-factura-input" placeholder="Ej. FAC-CEFA-88210" class="font-mono">
+            </div>
+          </div>
+          <button type="submit" class="btn-checkout-fast" style="width: 100%; margin-top: 10px;">
+            📥 Sumar Lote al Inventario FEFO
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 8: Gestión y Directorio de Proveedores (Droguerías) -->
+  <div class="modal-overlay" id="modal-proveedores">
+    <div class="modal-card" style="max-width: 760px;">
+      <div class="modal-header">
+        <h3>🏢 Directorio de Proveedores y Droguerías</h3>
+        <button class="modal-close-btn" data-close="modal-proveedores">✕</button>
+      </div>
+      <div class="modal-body">
+        <form id="form-nuevo-proveedor" class="precision-form" style="margin-bottom: 20px; padding-bottom: 16px; border-bottom: 1px solid var(--border-subtle);">
+          <div class="form-section-title">Registrar Nuevo Proveedor / Droguería</div>
+          <div class="form-grid-3">
+            <div class="form-field">
+              <label for="prov-new-cedula">Cédula Jurídica *</label>
+              <input type="text" id="prov-new-cedula" required placeholder="3-101-XXXXXX" class="font-mono">
+            </div>
+            <div class="form-field">
+              <label for="prov-new-nombre">Nombre Droguería / Suplidor *</label>
+              <input type="text" id="prov-new-nombre" required placeholder="Ej. Droguería Intermed S.A.">
+            </div>
+            <div class="form-field">
+              <label for="prov-new-agente">Agente / Contacto</label>
+              <input type="text" id="prov-new-agente" placeholder="Nombre del ejecutivo">
+            </div>
+          </div>
+          <div class="form-grid-3">
+            <div class="form-field">
+              <label for="prov-new-tel">Teléfono *</label>
+              <input type="text" id="prov-new-tel" required placeholder="2200-0000" class="font-mono">
+            </div>
+            <div class="form-field">
+              <label for="prov-new-email">Correo Pedidos *</label>
+              <input type="email" id="prov-new-email" required placeholder="pedidos@drogueria.cr">
+            </div>
+            <div class="form-field">
+              <label for="prov-new-plazo">Plazo Crédito (Días)</label>
+              <input type="number" id="prov-new-plazo" value="30" min="0" class="font-mono">
+            </div>
+          </div>
+          <button type="submit" class="btn-add-item" style="justify-content: center;">+ Agregar Proveedor</button>
+        </form>
+
+        <table class="table-data-custom">
+          <thead>
+            <tr>
+              <th>Cédula Jurídica</th>
+              <th>Proveedor / Droguería</th>
+              <th>Contacto</th>
+              <th>Teléfono / Email</th>
+              <th>Plazo</th>
+            </tr>
+          </thead>
+          <tbody id="proveedores-table-body">
+            <!-- Populated by main.js -->
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 9: Calculadora Rápida de Dosis y Tratamiento Farmacéutico (F6) -->
+  <div class="modal-overlay" id="modal-dose-calc">
+    <div class="modal-card" style="max-width: 520px;">
+      <div class="modal-header">
+        <h3>🧮 Calculadora de Dosis y Cajas de Tratamiento <span class="key-badge">F6</span></h3>
+        <button class="modal-close-btn" data-close="modal-dose-calc">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="precision-form" style="padding: 0;">
+          <div class="form-field">
+            <label for="calc-prod-select">Medicamento del Catálogo:</label>
+            <select id="calc-prod-select"></select>
+          </div>
+          <div class="form-grid-3">
+            <div class="form-field">
+              <label for="calc-dosis">Dosis por toma (Unid):</label>
+              <input type="number" id="calc-dosis" value="1" min="0.5" step="0.5" class="font-mono">
+            </div>
+            <div class="form-field">
+              <label for="calc-frecuencia">Cada cuántas horas:</label>
+              <select id="calc-frecuencia" class="font-mono">
+                <option value="4">Cada 4 horas (6/día)</option>
+                <option value="6">Cada 6 horas (4/día)</option>
+                <option value="8" selected>Cada 8 horas (3/día)</option>
+                <option value="12">Cada 12 horas (2/día)</option>
+                <option value="24">Cada 24 horas (1/día)</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label for="calc-dias">Duración (Días):</label>
+              <input type="number" id="calc-dias" value="7" min="1" max="365" class="font-mono">
+            </div>
+          </div>
+
+          <div class="dose-result-box" id="calc-result-box">
+            <div>Total requerido para el tratamiento: <b id="calc-total-unid">21 unidades</b></div>
+            <div style="margin-top: 4px; font-size: 14px; color: var(--brand-cyan-dark);">
+              Sugerencia de despacho: <strong id="calc-cajas-sugeridas">2 caja(s)</strong>
+            </div>
+          </div>
+
+          <button type="button" class="btn-checkout-fast" id="btn-add-calc-to-cart" style="width: 100%;">
+            ➕ Agregar Cantidad Calculada al Ticket POS
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 10: Conexión y Sincronización con Supabase (Cloud Database) -->
+  <div class="modal-overlay" id="modal-supabase">
+    <div class="modal-card" style="max-width: 620px;">
+      <div class="modal-header">
+        <h3>⚡ Conexión Supabase (PostgreSQL Cloud)</h3>
+        <button class="modal-close-btn" data-close="modal-supabase">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="precision-form" style="padding: 0;">
+          <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 12px; line-height: 1.5;">
+            Conecte este sistema POS a su base de datos de <strong>Supabase</strong> para que todas las ventas, inventarios y clientes se almacenen en la nube en tiempo real y estén disponibles desde cualquier dispositivo.
+          </p>
+
+          <div id="supabase-feedback-box" class="supabase-feedback-box" style="display: none;"></div>
+
+          <div class="form-field">
+            <label for="input-supabase-url">URL del Proyecto Supabase (Project URL):</label>
+            <input 
+              type="url" 
+              id="input-supabase-url" 
+              placeholder="https://xyzabcdefghijklmnopq.supabase.co" 
+              class="font-mono"
+              autocomplete="off"
+            />
+          </div>
+
+          <div class="form-field">
+            <label for="input-supabase-key">Clave Pública Anónima (Anon Public API Key):</label>
+            <div style="position: relative;">
+              <input 
+                type="password" 
+                id="input-supabase-key" 
+                placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." 
+                class="font-mono"
+                autocomplete="off"
+              />
+              <button type="button" id="btn-toggle-key-visibility" class="btn-toggle-eye" title="Mostrar/Ocultar clave">👁️</button>
+            </div>
+          </div>
+
+          <div class="supabase-actions-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 15px;">
+            <button type="button" class="btn-ticket-tool" id="btn-test-supabase-conn" style="justify-content: center; height: 38px;">
+              🧪 Probar Conexión
+            </button>
+            <button type="button" class="btn-checkout-fast" id="btn-save-supabase-cfg" style="justify-content: center; height: 38px;">
+              💾 Guardar y Conectar
+            </button>
+          </div>
+
+          <div style="display: flex; gap: 10px; margin-top: 10px;">
+            <button type="button" class="btn-ticket-tool" id="btn-seed-supabase-data" style="flex: 2; justify-content: center; background: #ecfdf5; border-color: #a7f3d0; color: #065f46;" title="Carga el catálogo inicial de productos, clientes y proveedores a la nube">
+              🚀 Cargar Catálogo Inicial a Supabase
+            </button>
+            <button type="button" class="btn-ticket-tool danger" id="btn-clear-supabase-cfg" style="flex: 1; justify-content: center;" title="Desconectar y usar almacenamiento local">
+              🔌 Desconectar
+            </button>
+          </div>
+
+          <div class="supabase-quick-guide">
+            <div style="font-weight: 700; color: var(--brand-navy); margin-bottom: 6px; font-size: 13px;">📋 Pasos para conectar:</div>
+            <ol style="margin: 0; padding-left: 18px; font-size: 12px; color: var(--text-muted); line-height: 1.6;">
+              <li>En Supabase (<a href="https://supabase.com" target="_blank" rel="noreferrer" style="color: var(--brand-emerald); font-weight: 600;">supabase.com</a>), ve a <b>SQL Editor</b> y ejecuta el archivo <code>supabase_setup.sql</code>.</li>
+              <li>Ve a <b>Project Settings &gt; API</b> y copia tu <b>Project URL</b> y <b>anon public key</b>.</li>
+              <li>Pega las credenciales arriba y presiona <b>Guardar y Conectar</b>.</li>
+            </ol>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

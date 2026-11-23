@@ -1,0 +1,21 @@
+# =============================================================================
+# BLUEPRINT DE DESPLIEGUE EN RENDER (STATIC SITE)
+# =============================================================================
+# FarmaPOS CR se despliega como un Static Site de alto rendimiento en Render (gratuito con SSL automático).
+# =============================================================================
+
+services:
+  - type: web
+    name: farmapos-cr
+    env: static
+    buildCommand: npm run build
+    staticPublishPath: ./dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_SUPABASE_URL
+        sync: false
+      - key: VITE_SUPABASE_ANON_KEY
+        sync: false
