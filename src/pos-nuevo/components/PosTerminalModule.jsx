@@ -1,0 +1,712 @@
+import React, { useMemo, useState } from 'react';
+import {
+  Search,
+  ShoppingCart,
+  Send,
+  Receipt,
+  Plus,
+  Minus,
+  Trash2,
+  ClipboardList,
+  CheckCircle2,
+  AlertCircle,
+  WifiOff,
+  Tag,
+  UserCheck,
+  ChevronRight,
+} from 'lucide-react';
+import { usePosNuevo } from '../store/PosNuevoContext';
+import {
+  formatCRC,
+  MEDIOS_PAGO_V44,
+  NATURALEZA_DESCUENTO_V44,
+  TIPOS_IDENTIFICACION,
+} from '../data/haciendaConstants';
+import TicketPreviewModal from './TicketPreviewModal';
+
+export default function PosTerminalModule() {
+  const {
+    data,
+    isOfflineMode,
+    createPreventa,
+    emitirComprobante,
+    notify,
+  } = usePosNuevo();
+
+  const [subTab, setSubTab] = useState('terminal'); // 'terminal' | 'preventas'
+  const [search, setSearch] = useState('');
+  const [categoriaFilter, setCategoriaFilter] = useState('Todas');
+  const [listaPrecio, setListaPrecio] = useState('detalle'); // 'detalle' | 'mayorista' | 'especial'
+  const [tipoDocumento, setTipoDocumento] = useState('04'); // '04' TE | '01' FE
+  const [medioPago, setMedioPago] = useState('01');
+  const [cart, setCart] = useState([]);
+  const [activePreventaId, setActivePreventaId] = useState(null);
+  const [clienteRefPreventa, setClienteRefPreventa] = useState('');
+  const [mobileCartOpen, setMobileCartOpen] = useState(false);
+  const [previewDoc, setPreviewDoc] = useState(null);
+
+  // Receptor data (required when tipoDocumento === '01' Factura Electrónica)
+  const [receptor, setReceptor] = useState({
+    tipoId: '01',
+    numeroId: '',
+    nombre: '',
+    correo: '',
+    actividadEconomica: '477201',
+  });
+
+  const categorias = useMemo(() => {
+    const set = new Set(data.productos.map((p) => p.categoria || 'General'));
+    return ['Todas', ...Array.from(set)];
+  }, [data.productos]);
+
+  const filteredProducts = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return data.productos.filter((p) => {
+      const catOk = categoriaFilter === 'Todas' || p.categoria === categoriaFilter;
+      if (!catOk) return false;
+      if (!q) return true;
+      return (
+        p.descripcion.toLowerCase().includes(q) ||
+        p.codigo.toLowerCase().includes(q) ||
+        (p.cabys || '').includes(q)
+      );
+    });
+  }, [data.productos, search, categoriaFilter]);
+
+  const addToCart = (prod) => {
+    setCart((prev) => {
+      const existing = prev.find((i) => i.productId === prod.id);
+      if (existing) {
+        return prev.map((i) =>
+          i.productId === prod.id ? { ...i, cantidad: i.cantidad + 1 } : i
+        );
+      }
+      return [
+        ...prev,
+        {
+          productId: prod.id,
+          cantidad: 1,
+          descuentoPct: 0,
+          codigoDescuento: '08',
+        },
+      ];
+    });
+  };
+
+  const updateCartItem = (productId, patch) => {
+    setCart((prev) =>
+      prev
+        .map((item) => (item.productId === productId ? { ...item, ...patch } : item))
+        .filter((item) => item.cantidad > 0)
+    );
+  };
+
+  // Compute detailed lines with Hacienda v4.4 math & min-margin validation
+  const cartLines = useMemo(() => {
+    return cart
+      .map((entry) => {
+        const prod = data.productos.find((p) => p.id === entry.productId);
+        if (!prod) return null;
+
+        const precioUnitario = Number(prod.precios?.[listaPrecio] ?? prod.precios?.detalle ?? 0);
+        const subtotalBruto = precioUnitario * entry.cantidad;
+        const descuentoPct = Math.max(0, Math.min(100, Number(entry.descuentoPct) || 0));
+        const descuentoMonto = subtotalBruto * (descuentoPct / 100);
+        const subtotalNeto = subtotalBruto - descuentoMonto;
+
+        const tarifaIva = Number(prod.tarifaIva) || 0;
+        let impuestoMonto = subtotalNeto * (tarifaIva / 100);
+        let montoExoneracion = 0;
+        if (prod.exoneracion?.activa && Number(prod.exoneracion.porcentaje) > 0) {
+          const pctExo = Math.min(tarifaIva, Number(prod.exoneracion.porcentaje));
+          montoExoneracion = subtotalNeto * (pctExo / 100);
+          impuestoMonto = Math.max(0, impuestoMonto - montoExoneracion);
+        }
+
+        const totalLinea = subtotalNeto + impuestoMonto;
+
+        // Margin validation
+        const precioNetoUnit = precioUnitario * (1 - descuentoPct / 100);
+        const margenRealPct =
+          precioNetoUnit > 0 ? ((precioNetoUnit - prod.costoActual) / precioNetoUnit) * 100 : 0;
+        const margenMinimo = Number(prod.margenMinimoPct ?? data.emisor.margenMinimoGlobalPct ?? 18);
+        const bajoMargen = prod.costoActual > 0 && precioNetoUnit > 0 && margenRealPct < margenMinimo;
+
+        const natObj = NATURALEZA_DESCUENTO_V44.find((n) => n.code === entry.codigoDescuento);
+
+        return {
+          ...prod,
+          productId: prod.id,
+          cantidad: entry.cantidad,
+          precioUnitario,
+          subtotalBruto,
+          descuentoPct,
+          descuentoMonto,
+          codigoDescuento: entry.codigoDescuento || '08',
+          naturalezaDescuento: natObj?.label || 'Descuento comercial autorizado',
+          subtotalNeto,
+          impuestoMonto,
+          montoExoneracion,
+          totalLinea,
+          margenRealPct,
+          margenMinimo,
+          bajoMargen,
+        };
+      })
+      .filter(Boolean);
+  }, [cart, data.productos, data.emisor.margenMinimoGlobalPct, listaPrecio]);
+
+  const totals = useMemo(() => {
+    return cartLines.reduce(
+      (acc, line) => ({
+        subtotalBruto: acc.subtotalBruto + line.subtotalBruto,
+        totalDescuentos: acc.totalDescuentos + line.descuentoMonto,
+        subtotalNeto: acc.subtotalNeto + line.subtotalNeto,
+        totalImpuesto: acc.totalImpuesto + line.impuestoMonto,
+        total: acc.total + line.totalLinea,
+        hasMarginWarning: acc.hasMarginWarning || line.bajoMargen,
+      }),
+      { subtotalBruto: 0, totalDescuentos: 0, subtotalNeto: 0, totalImpuesto: 0, total: 0, hasMarginWarning: false }
+    );
+  }, [cartLines]);
+
+  const handleSendPreventa = async () => {
+    if (cartLines.length === 0) {
+      notify('Agrega al menos un producto para crear una preventa.', 'warning');
+      return;
+    }
+    await createPreventa({
+      vendedor: 'Terminal Móvil / Mostrador',
+      clienteReferencia: clienteRefPreventa.trim() || receptor.nombre.trim() || 'Cliente Mostrador',
+      listaPrecio,
+      tipoDocumento,
+      items: cart,
+    });
+    setCart([]);
+    setClienteRefPreventa('');
+    setActivePreventaId(null);
+    setMobileCartOpen(false);
+  };
+
+  const handleEmitirFactura = async () => {
+    if (cartLines.length === 0) {
+      notify('El carrito está vacío.', 'warning');
+      return;
+    }
+    if (totals.hasMarginWarning) {
+      notify('Uno o más productos están por debajo del margen mínimo permitido. Ajusta el descuento.', 'error');
+      return;
+    }
+    if (tipoDocumento === '01') {
+      if (!receptor.numeroId.trim() || !receptor.nombre.trim() || !receptor.correo.trim() || receptor.actividadEconomica.trim().length !== 6) {
+        notify('Para Factura Electrónica (01) se requiere Cédula, Nombre, Correo y Actividad Económica de 6 dígitos.', 'error');
+        return;
+      }
+    }
+
+    const doc = await emitirComprobante({
+      tipoDocumento,
+      receptor: tipoDocumento === '01' ? receptor : null,
+      medioPago,
+      listaPrecio,
+      items: cartLines,
+      preventaId: activePreventaId,
+    });
+
+    setCart([]);
+    setActivePreventaId(null);
+    setMobileCartOpen(false);
+    if (doc) setPreviewDoc(doc);
+  };
+
+  const loadPreventaIntoCart = (prev) => {
+    setCart(prev.items || []);
+    setListaPrecio(prev.listaPrecio || 'detalle');
+    setTipoDocumento(prev.tipoDocumento || '04');
+    setActivePreventaId(prev.id);
+    setSubTab('terminal');
+    setMobileCartOpen(true);
+    notify(`Preventa ${prev.id} cargada en caja lista para facturar.`, 'info');
+  };
+
+  const pendingPreventas = data.preventas.filter((p) => p.estado === 'pendiente');
+
+  return (
+    <div className="space-y-4">
+      {/* Sub-navigation bar: Terminal vs Preventas Queue */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex rounded-xl bg-slate-200/70 p-1">
+          <button
+            onClick={() => setSubTab('terminal')}
+            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold transition ${
+              subTab === 'terminal' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <ShoppingCart className="h-4 w-4 text-emerald-600" /> Terminal POS / Preventa
+          </button>
+          <button
+            onClick={() => setSubTab('preventas')}
+            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold transition ${
+              subTab === 'preventas' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <ClipboardList className="h-4 w-4 text-indigo-600" /> Cola de Preventas
+            {pendingPreventas.length > 0 && (
+              <span className="rounded-full bg-indigo-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                {pendingPreventas.length}
+              </span>
+            )}
+          </button>
+        </div>
+
+        {/* Lista de precios selector */}
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-semibold text-slate-500">Lista:</span>
+          <div className="inline-flex rounded-xl border border-slate-200 bg-white p-0.5">
+            {[
+              { id: 'detalle', label: 'Detalle' },
+              { id: 'mayorista', label: 'Mayorista' },
+              { id: 'especial', label: 'Especial' },
+            ].map((lp) => (
+              <button
+                key={lp.id}
+                onClick={() => setListaPrecio(lp.id)}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  listaPrecio === lp.id ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                {lp.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {subTab === 'preventas' ? (
+        /* Cola de Preventas */
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {data.preventas.length === 0 ? (
+            <div className="col-span-full pn-card p-10 text-center text-slate-500">
+              <ClipboardList className="mx-auto mb-2 h-10 w-10 text-slate-300" />
+              <p className="text-sm font-semibold">No hay preventas registradas.</p>
+              <p className="text-xs mt-1">Desde el Terminal POS móvil o mostrador puedes enviar preventas a esta cola.</p>
+            </div>
+          ) : (
+            data.preventas.map((pr) => {
+              const totalEst = (pr.items || []).reduce((acc, it) => {
+                const p = data.productos.find((prod) => prod.id === it.productId);
+                if (!p) return acc;
+                const price = p.precios?.[pr.listaPrecio || 'detalle'] || 0;
+                return acc + price * it.cantidad * (1 - (it.descuentoPct || 0) / 100);
+              }, 0);
+              return (
+                <div key={pr.id} className="pn-card p-4 flex flex-col justify-between gap-3">
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono text-xs font-bold text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded-lg">
+                        {pr.id}
+                      </span>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                          pr.estado === 'pendiente'
+                            ? 'bg-amber-100 text-amber-800'
+                            : 'bg-emerald-100 text-emerald-800'
+                        }`}
+                      >
+                        {pr.estado === 'pendiente' ? 'Pendiente en Caja' : 'Facturada'}
+                      </span>
+                    </div>
+                    <h4 className="mt-2.5 text-sm font-bold text-slate-900">{pr.clienteReferencia}</h4>
+                    <p className="text-xs text-slate-500">
+                      {pr.vendedor} • {new Date(pr.creadaEn).toLocaleTimeString('es-CR')} • Lista {pr.listaPrecio}
+                    </p>
+                    <div className="mt-3 space-y-1 border-t border-slate-100 pt-2">
+                      {(pr.items || []).map((it, i) => {
+                        const prod = data.productos.find((p) => p.id === it.productId);
+                        return (
+                          <div key={i} className="flex justify-between text-xs text-slate-700">
+                            <span className="truncate pr-2">
+                              {it.cantidad}x {prod?.descripcion || it.productId}
+                            </span>
+                            <span className="font-mono font-semibold">
+                              {formatCRC((prod?.precios?.[pr.listaPrecio || 'detalle'] || 0) * it.cantidad)}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between border-t border-slate-100 pt-3">
+                    <div>
+                      <div className="text-[10px] uppercase text-slate-400 font-bold">Total Estimado</div>
+                      <div className="text-base font-extrabold text-slate-900">{formatCRC(totalEst)}</div>
+                    </div>
+                    {pr.estado === 'pendiente' && (
+                      <button
+                        onClick={() => loadPreventaIntoCart(pr)}
+                        className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700"
+                      >
+                        Cargar en Caja <ChevronRight className="h-4 w-4" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      ) : (
+        /* Terminal Dual: Catalog (Left) + Checkout Panel (Right / Mobile Drawer) */
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+          {/* Left: Product Search & Cards */}
+          <div className="lg:col-span-7 space-y-3">
+            <div className="pn-card p-3.5 space-y-3">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Buscar por nombre, código o CAByS (13 dígitos)..."
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-4 text-sm text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none"
+                />
+              </div>
+              <div className="flex gap-1.5 overflow-x-auto pb-1">
+                {categorias.map((cat) => (
+                  <button
+                    key={cat}
+                    onClick={() => setCategoriaFilter(cat)}
+                    className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold transition ${
+                      categoriaFilter === cat
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Product Grid */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {filteredProducts.map((prod) => {
+                const price = prod.precios?.[listaPrecio] ?? prod.precios?.detalle ?? 0;
+                const stockTotal = Number(prod.stockSucursal) + Number(prod.stockBodega);
+                return (
+                  <button
+                    key={prod.id}
+                    type="button"
+                    onClick={() => addToCart(prod)}
+                    className="pn-card p-3.5 text-left transition hover:border-emerald-400 hover:shadow-md active:scale-[0.99] flex flex-col justify-between gap-2"
+                  >
+                    <div>
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="font-mono text-[11px] font-bold text-slate-500">{prod.codigo}</span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                            prod.stockSucursal <= 5
+                              ? 'bg-rose-100 text-rose-700'
+                              : 'bg-emerald-50 text-emerald-700'
+                          }`}
+                        >
+                          Suc: {prod.stockSucursal} • Bod: {prod.stockBodega}
+                        </span>
+                      </div>
+                      <h4 className="mt-1 text-sm font-bold text-slate-900 leading-snug">{prod.descripcion}</h4>
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-slate-500">
+                        <span className="rounded bg-slate-100 px-1.5 py-0.5">{prod.categoria}</span>
+                        <span className="font-mono">CAByS: {prod.cabys}</span>
+                        <span className="rounded bg-blue-50 px-1.5 py-0.5 font-semibold text-blue-700">
+                          IVA {prod.tarifaIva}%
+                        </span>
+                      </div>
+                    </div>
+                    <div className="flex items-end justify-between border-t border-slate-100 pt-2">
+                      <div>
+                        <div className="text-[10px] uppercase font-semibold text-slate-400">
+                          Precio {listaPrecio}
+                        </div>
+                        <div className="text-base font-extrabold text-emerald-700">{formatCRC(price)}</div>
+                      </div>
+                      <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+                        <Plus className="h-4 w-4" />
+                      </span>
+                    </div>
+                    {stockTotal === 0 && (
+                      <div className="text-[10px] font-semibold text-rose-600">Sin existencias (Modo pruebas)</div>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Right: Checkout & Preventa Panel (visible on desktop, collapsible on mobile) */}
+          <div className={`lg:col-span-5 ${mobileCartOpen ? 'block' : 'hidden lg:block'}`}>
+            <div className="pn-card p-4 space-y-4 sticky top-4">
+              {isOfflineMode && (
+                <div className="flex items-center gap-2 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs font-semibold text-amber-800">
+                  <WifiOff className="h-4 w-4 shrink-0" />
+                  Modo Contingencia Móvil activo: las operaciones se guardan en caché local (Situación 3).
+                </div>
+              )}
+
+              {/* Selector Tiquete (04) vs Factura Electrónica (01) */}
+              <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1">
+                <button
+                  onClick={() => setTipoDocumento('04')}
+                  className={`rounded-lg py-2 text-xs font-bold transition ${
+                    tipoDocumento === '04' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                  }`}
+                >
+                  Tiquete Electrónico (04)
+                </button>
+                <button
+                  onClick={() => setTipoDocumento('01')}
+                  className={`rounded-lg py-2 text-xs font-bold transition ${
+                    tipoDocumento === '01' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600'
+                  }`}
+                >
+                  Factura Electrónica (01)
+                </button>
+              </div>
+
+              {/* Datos Receptor (Obligatorios para Factura Electrónica v4.4) */}
+              {tipoDocumento === '01' ? (
+                <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-3 space-y-2">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-indigo-900">
+                    <UserCheck className="h-4 w-4 text-indigo-600" /> Datos del Receptor (Obligatorios FE v4.4)
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <select
+                      value={receptor.tipoId}
+                      onChange={(e) => setReceptor({ ...receptor, tipoId: e.target.value })}
+                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                    >
+                      {TIPOS_IDENTIFICACION.map((t) => (
+                        <option key={t.code} value={t.code}>
+                          {t.name}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="text"
+                      placeholder="Cédula / ID *"
+                      value={receptor.numeroId}
+                      onChange={(e) => setReceptor({ ...receptor, numeroId: e.target.value })}
+                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                    />
+                  </div>
+                  <input
+                    type="text"
+                    placeholder="Nombre o Razón Social del Receptor *"
+                    value={receptor.nombre}
+                    onChange={(e) => setReceptor({ ...receptor, nombre: e.target.value })}
+                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="email"
+                      placeholder="Correo electrónico *"
+                      value={receptor.correo}
+                      onChange={(e) => setReceptor({ ...receptor, correo: e.target.value })}
+                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                    />
+                    <input
+                      type="text"
+                      maxLength={6}
+                      placeholder="Act. Económica (6 díg.) *"
+                      value={receptor.actividadEconomica}
+                      onChange={(e) =>
+                        setReceptor({ ...receptor, actividadEconomica: e.target.value.replace(/\D/g, '').slice(0, 6) })
+                      }
+                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-mono"
+                    />
+                  </div>
+                </div>
+              ) : (
+                <input
+                  type="text"
+                  placeholder="Referencia rápida para Preventa / Cliente (opcional)"
+                  value={clienteRefPreventa}
+                  onChange={(e) => setClienteRefPreventa(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs focus:bg-white focus:outline-none focus:border-emerald-500"
+                />
+              )}
+
+              {/* Cart Items */}
+              <div className="max-h-64 overflow-y-auto space-y-2 pr-1">
+                {cartLines.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-slate-300 py-8 text-center text-xs text-slate-400">
+                    Toca cualquier producto para agregarlo a la venta o preventa.
+                  </div>
+                ) : (
+                  cartLines.map((line) => (
+                    <div
+                      key={line.id}
+                      className={`rounded-xl border p-2.5 ${
+                        line.bajoMargen ? 'border-rose-300 bg-rose-50/50' : 'border-slate-200 bg-slate-50/60'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex-1 min-w-0">
+                          <div className="truncate text-xs font-bold text-slate-900">{line.descripcion}</div>
+                          <div className="text-[11px] text-slate-500">
+                            {formatCRC(line.precioUnitario)} • IVA {line.tarifaIva}%
+                          </div>
+                        </div>
+                        <div className="text-right font-mono text-xs font-extrabold text-slate-900">
+                          {formatCRC(line.totalLinea)}
+                        </div>
+                      </div>
+
+                      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                        <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white p-0.5">
+                          <button
+                            onClick={() => updateCartItem(line.id, { cantidad: line.cantidad - 1 })}
+                            className="rounded p-1 text-slate-600 hover:bg-slate-100"
+                          >
+                            <Minus className="h-3.5 w-3.5" />
+                          </button>
+                          <span className="w-7 text-center text-xs font-bold">{line.cantidad}</span>
+                          <button
+                            onClick={() => updateCartItem(line.id, { cantidad: line.cantidad + 1 })}
+                            className="rounded p-1 text-slate-600 hover:bg-slate-100"
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+
+                        {/* Discount % + Nature code v4.4 */}
+                        <div className="flex items-center gap-1">
+                          <Tag className="h-3 w-3 text-slate-400" />
+                          <input
+                            type="number"
+                            min={0}
+                            max={50}
+                            value={line.descuentoPct}
+                            onChange={(e) => updateCartItem(line.id, { descuentoPct: Number(e.target.value) })}
+                            className="w-12 rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-xs text-center"
+                            title="Descuento %"
+                          />
+                          <span className="text-[10px] text-slate-500">%</span>
+                          {line.descuentoPct > 0 && (
+                            <select
+                              value={line.codigoDescuento}
+                              onChange={(e) => updateCartItem(line.id, { codigoDescuento: e.target.value })}
+                              className="max-w-[110px] rounded-lg border border-slate-200 bg-white px-1 py-1 text-[10px]"
+                            >
+                              {NATURALEZA_DESCUENTO_V44.map((n) => (
+                                <option key={n.code} value={n.code}>
+                                  {n.label}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                          <button
+                            onClick={() => updateCartItem(line.id, { cantidad: 0 })}
+                            className="rounded p-1 text-rose-500 hover:bg-rose-50"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+
+                      {line.bajoMargen && (
+                        <div className="mt-1.5 flex items-center gap-1 text-[10px] font-bold text-rose-700">
+                          <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                          Margen actual ({line.margenRealPct.toFixed(1)}%) menor al mínimo autorizado ({line.margenMinimo}%).
+                        </div>
+                      )}
+                    </div>
+                  ))
+                )}
+              </div>
+
+              {/* Payment Method v4.4 */}
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1.5">
+                  Medio de Pago Oficial v4.4
+                </label>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {MEDIOS_PAGO_V44.map((mp) => (
+                    <button
+                      key={mp.code}
+                      onClick={() => setMedioPago(mp.code)}
+                      className={`rounded-lg border px-2 py-1.5 text-[11px] font-semibold transition ${
+                        medioPago === mp.code
+                          ? 'border-emerald-600 bg-emerald-50 text-emerald-800'
+                          : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                      }`}
+                    >
+                      {mp.short}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Totals */}
+              <div className="rounded-xl bg-slate-900 p-3.5 text-white space-y-1">
+                <div className="flex justify-between text-xs text-slate-300">
+                  <span>Subtotal Neto</span>
+                  <span className="font-mono">{formatCRC(totals.subtotalNeto)}</span>
+                </div>
+                {totals.totalDescuentos > 0 && (
+                  <div className="flex justify-between text-xs text-emerald-400">
+                    <span>Descuentos</span>
+                    <span className="font-mono">-{formatCRC(totals.totalDescuentos)}</span>
+                  </div>
+                )}
+                <div className="flex justify-between text-xs text-slate-300">
+                  <span>IVA Total</span>
+                  <span className="font-mono">{formatCRC(totals.totalImpuesto)}</span>
+                </div>
+                <div className="flex justify-between border-t border-slate-700 pt-2 text-lg font-extrabold">
+                  <span>TOTAL</span>
+                  <span className="font-mono text-emerald-400">{formatCRC(totals.total)}</span>
+                </div>
+              </div>
+
+              {/* Dual Action Buttons: Preventa vs Facturar */}
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  onClick={handleSendPreventa}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-3 text-xs font-bold text-indigo-700 hover:bg-indigo-100"
+                >
+                  <Send className="h-4 w-4" /> Enviar Preventa
+                </button>
+                <button
+                  onClick={handleEmitirFactura}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-3 text-xs font-bold text-white hover:bg-emerald-700 shadow-sm"
+                >
+                  <Receipt className="h-4 w-4" /> Facturar (v4.4)
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Mobile Floating Cart Bar */}
+      {subTab === 'terminal' && (
+        <div className="fixed bottom-16 left-3 right-3 z-30 lg:hidden">
+          <button
+            onClick={() => setMobileCartOpen((v) => !v)}
+            className="flex w-full items-center justify-between rounded-2xl bg-slate-900 px-4 py-3 text-white shadow-xl"
+          >
+            <div className="flex items-center gap-2">
+              <ShoppingCart className="h-5 w-5 text-emerald-400" />
+              <span className="text-xs font-bold">
+                {mobileCartOpen ? 'Ver Catálogo' : `Ver Carrito (${cart.reduce((a, i) => a + i.cantidad, 0)} art.)`}
+              </span>
+            </div>
+            <span className="font-mono text-sm font-extrabold text-emerald-400">{formatCRC(totals.total)}</span>
+          </button>
+        </div>
+      )}
+
+      <TicketPreviewModal doc={previewDoc} emisor={data.emisor} onClose={() => setPreviewDoc(null)} />
+    </div>
+  );
+}

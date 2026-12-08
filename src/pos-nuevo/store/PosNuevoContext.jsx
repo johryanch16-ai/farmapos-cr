@@ -1,0 +1,663 @@
+import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import { createSeedState, createZeroedState } from '../data/seedData';
+import {
+  buildClave50,
+  buildConsecutivo20,
+  buildHaciendaResponseXml,
+  buildMensajeReceptorXml,
+  buildSignedXmlV44,
+} from '../services/haciendaV44Service';
+import {
+  clearOfflineQueue,
+  enqueueOfflineOperation,
+  getOfflineQueue,
+  removeOfflineItem,
+} from '../services/offlineDb';
+import { getTarifaRateByCode } from '../data/haciendaConstants';
+
+const STORAGE_KEY = 'pos_nuevo_sandbox_v44_state';
+
+const PosNuevoContext = createContext(null);
+
+function loadPersistedState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return createSeedState();
+    const parsed = JSON.parse(raw);
+    if (!parsed || !parsed.emisor || !Array.isArray(parsed.productos)) {
+      return createSeedState();
+    }
+    return parsed;
+  } catch {
+    return createSeedState();
+  }
+}
+
+export function PosNuevoProvider({ children }) {
+  const [data, setData] = useState(loadPersistedState);
+  const [isOfflineMode, setIsOfflineMode] = useState(() => !navigator.onLine);
+  const [offlineQueue, setOfflineQueue] = useState([]);
+  const [toast, setToast] = useState(null);
+
+  const notify = useCallback((message, type = 'success') => {
+    setToast({ id: Date.now(), message, type });
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 4200);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  // Persist isolated sandbox state
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    } catch (err) {
+      console.error('Error guardando Sandbox POS Nuevo:', err);
+    }
+  }, [data]);
+
+  // Load IndexedDB offline queue on mount
+  useEffect(() => {
+    getOfflineQueue().then(setOfflineQueue);
+  }, []);
+
+  // Browser online/offline listeners for Mobile Contingency
+  useEffect(() => {
+    const handleOffline = () => {
+      setIsOfflineMode(true);
+      notify('Conexión perdida: Activado Modo Contingencia Móvil (caché local).', 'warning');
+    };
+    const handleOnline = () => {
+      setIsOfflineMode(false);
+      notify('Conexión recuperada. Puedes sincronizar las operaciones en caché.', 'info');
+    };
+    window.addEventListener('offline', handleOffline);
+    window.addEventListener('online', handleOnline);
+    return () => {
+      window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('online', handleOnline);
+    };
+  }, [notify]);
+
+  // Helper: Trigger automatic email alert when cost/price variation exceeds threshold
+  const logEmailAlert = useCallback((prevAlerts, { tipo, destinatarios, asunto, resumen }) => {
+    return [
+      {
+        id: `MAIL-${Date.now().toString().slice(-5)}`,
+        tipo,
+        fecha: new Date().toISOString(),
+        destinatarios,
+        asunto,
+        resumen,
+        estado: 'enviado_simulado',
+      },
+      ...prevAlerts,
+    ];
+  }, []);
+
+  // 1. Reset all data to ZERO
+  const resetAllToZero = useCallback(async () => {
+    await clearOfflineQueue();
+    setOfflineQueue([]);
+    setData((prev) => createZeroedState(prev));
+    notify('Datos de prueba reiniciados en CERO (precios, costos, stock, consecutivos y ventas).', 'warning');
+  }, [notify]);
+
+  // Restore demo seed data
+  const restoreDemoData = useCallback(async () => {
+    await clearOfflineQueue();
+    setOfflineQueue([]);
+    setData(createSeedState());
+    notify('Datos de demostración restaurados correctamente.', 'success');
+  }, [notify]);
+
+  // 2. Bulk import products from Excel/CSV (LISTA.xlsx)
+  const importProductsBulk = useCallback(
+    (importedList, replaceExisting = false) => {
+      setData((prev) => {
+        const nextProducts = replaceExisting ? [] : [...prev.productos];
+        importedList.forEach((item, idx) => {
+          const existingIdx = nextProducts.findIndex(
+            (p) => p.codigo.toLowerCase() === String(item.codigo || '').toLowerCase()
+          );
+          const tarifaCode = item.tarifaIvaCodigo || '03';
+          const tarifaRate = item.tarifaIva !== undefined ? Number(item.tarifaIva) : getTarifaRateByCode(tarifaCode);
+          const normalized = {
+            id: existingIdx >= 0 ? nextProducts[existingIdx].id : `PN-IMP-${Date.now()}-${idx}`,
+            codigo: String(item.codigo || `SKU-${idx + 1}`).trim(),
+            descripcion: String(item.descripcion || 'Producto sin descripción').trim(),
+            categoria: String(item.categoria || 'General').trim(),
+            cabys: String(item.cabys || '3526000010100').replace(/\D/g, '').padEnd(13, '0').slice(0, 13),
+            unidad: item.unidad || 'Unid',
+            impuestoCodigo: item.impuestoCodigo || '01',
+            tarifaIvaCodigo: tarifaCode,
+            tarifaIva: tarifaRate,
+            costoAnterior: existingIdx >= 0 ? nextProducts[existingIdx].costoActual : Number(item.costoActual) || 0,
+            costoActual: Number(item.costoActual) || 0,
+            precioCompetencia: Number(item.precioCompetencia) || 0,
+            precios: {
+              detalle: Number(item.precioDetalle) || 0,
+              mayorista: Number(item.precioMayorista) || Math.round((Number(item.precioDetalle) || 0) * 0.88),
+              especial: Number(item.precioEspecial) || Math.round((Number(item.precioDetalle) || 0) * 0.93),
+            },
+            descuentoMaxAutorizado: Number(item.descuentoMaxAutorizado) || 10,
+            margenMinimoPct: Number(item.margenMinimoPct) || prev.emisor.margenMinimoGlobalPct || 18,
+            stockSucursal: Number(item.stockSucursal) || 0,
+            stockBodega: Number(item.stockBodega) || 0,
+            ventas90Dias: Number(item.ventas90Dias) || 0,
+            exoneracion: { activa: false, tipoDocumento: '04', numeroDocumento: '', institucion: '', fecha: '', porcentaje: 0 },
+            historialCostos:
+              existingIdx >= 0
+                ? [
+                    ...nextProducts[existingIdx].historialCostos,
+                    { fecha: new Date().toISOString().slice(0, 10), costo: Number(item.costoActual) || 0, proveedor: 'Importación Excel' },
+                  ]
+                : [{ fecha: new Date().toISOString().slice(0, 10), costo: Number(item.costoActual) || 0, proveedor: 'Importación Excel' }],
+          };
+          if (existingIdx >= 0) {
+            nextProducts[existingIdx] = normalized;
+          } else {
+            nextProducts.push(normalized);
+          }
+        });
+        return { ...prev, productos: nextProducts };
+      });
+      notify(`Se importaron ${importedList.length} productos al entorno de pruebas.`, 'success');
+    },
+    [notify]
+  );
+
+  // 3. Upsert single product (Catalog v4.4)
+  const upsertProduct = useCallback(
+    (product) => {
+      setData((prev) => {
+        const exists = prev.productos.some((p) => p.id === product.id);
+        const productos = exists
+          ? prev.productos.map((p) => (p.id === product.id ? product : p))
+          : [{ ...product, id: product.id || `PN-${Date.now()}` }, ...prev.productos];
+        return { ...prev, productos };
+      });
+      notify('Producto guardado en el catálogo v4.4.', 'success');
+    },
+    [notify]
+  );
+
+  // 4. Update cost, competitor price, price lists & check >X% email alert
+  const updateProductPricingAndCost = useCallback(
+    (productId, updates) => {
+      let triggeredAlertText = null;
+      setData((prev) => {
+        const umbral = Number(prev.emisor.umbralAlertaVariacionPct) || 5;
+        let nextAlerts = prev.alertasCorreo;
+
+        const productos = prev.productos.map((p) => {
+          if (p.id !== productId) return p;
+
+          const newCosto = updates.costoActual !== undefined ? Number(updates.costoActual) : p.costoActual;
+          const newDetalle = updates.precios?.detalle !== undefined ? Number(updates.precios.detalle) : p.precios.detalle;
+
+          const costoVarPct = p.costoActual > 0 ? Math.abs(((newCosto - p.costoActual) / p.costoActual) * 100) : 0;
+          const precioVarPct = p.precios.detalle > 0 ? Math.abs(((newDetalle - p.precios.detalle) / p.precios.detalle) * 100) : 0;
+
+          if (costoVarPct >= umbral || precioVarPct >= umbral) {
+            const detalles = [];
+            if (costoVarPct >= umbral) {
+              detalles.push(`Costo varió ${((newCosto - p.costoActual) / p.costoActual * 100).toFixed(1)}% (de ₡${p.costoActual} a ₡${newCosto})`);
+            }
+            if (precioVarPct >= umbral) {
+              detalles.push(`Precio Detalle varió ${((newDetalle - p.precios.detalle) / p.precios.detalle * 100).toFixed(1)}% (de ₡${p.precios.detalle} a ₡${newDetalle})`);
+            }
+            triggeredAlertText = `${p.descripcion}: ${detalles.join(' | ')}`;
+            nextAlerts = logEmailAlert(nextAlerts, {
+              tipo: 'alerta_costo',
+              destinatarios: prev.emisor.correosAlertasCosto,
+              asunto: `⚠️ Alerta Automática (> ${umbral}%) — ${p.codigo} ${p.descripcion}`,
+              resumen: triggeredAlertText,
+            });
+          }
+
+          const costoChanged = newCosto !== p.costoActual;
+          const historialCostos = costoChanged
+            ? [
+                ...p.historialCostos,
+                {
+                  fecha: new Date().toISOString().slice(0, 10),
+                  costo: newCosto,
+                  proveedor: updates.proveedorNota || 'Actualización Manual',
+                },
+              ]
+            : p.historialCostos;
+
+          return {
+            ...p,
+            costoAnterior: costoChanged ? p.costoActual : p.costoAnterior,
+            costoActual: newCosto,
+            precioCompetencia: updates.precioCompetencia !== undefined ? Number(updates.precioCompetencia) : p.precioCompetencia,
+            precios: { ...p.precios, ...(updates.precios || {}) },
+            descuentoMaxAutorizado:
+              updates.descuentoMaxAutorizado !== undefined ? Number(updates.descuentoMaxAutorizado) : p.descuentoMaxAutorizado,
+            margenMinimoPct: updates.margenMinimoPct !== undefined ? Number(updates.margenMinimoPct) : p.margenMinimoPct,
+            historialCostos,
+          };
+        });
+
+        return { ...prev, productos, alertasCorreo: nextAlerts };
+      });
+
+      if (triggeredAlertText) {
+        notify(`Actualizado + Correo de alerta enviado (> umbral): ${triggeredAlertText}`, 'warning');
+      } else {
+        notify('Costos y listas de precios actualizados.', 'success');
+      }
+    },
+    [logEmailAlert, notify]
+  );
+
+  // 5. Create Preventa (Mobile / Counter queue)
+  const createPreventa = useCallback(
+    async (preventaPayload) => {
+      const nueva = {
+        id: `PREV-${Date.now().toString().slice(-4)}`,
+        creadaEn: new Date().toISOString(),
+        estado: 'pendiente',
+        ...preventaPayload,
+      };
+      if (isOfflineMode) {
+        const queued = await enqueueOfflineOperation({ type: 'PREVENTA', payload: nueva });
+        setOfflineQueue((q) => [...q, queued]);
+        notify(`Sin conexión: Preventa ${nueva.id} guardada en caché local.`, 'warning');
+      }
+      setData((prev) => ({ ...prev, preventas: [nueva, ...prev.preventas] }));
+      if (!isOfflineMode) {
+        notify(`Preventa ${nueva.id} enviada a la cola de caja.`, 'success');
+      }
+      return nueva;
+    },
+    [isOfflineMode, notify]
+  );
+
+  const updatePreventaStatus = useCallback((preventaId, estado) => {
+    setData((prev) => ({
+      ...prev,
+      preventas: prev.preventas.map((pr) => (pr.id === preventaId ? { ...pr, estado } : pr)),
+    }));
+  }, []);
+
+  // 6. Emit Electronic Document v4.4 (TE 04 / FE 01) — supports Online & Mobile Offline Contingency
+  const emitirComprobante = useCallback(
+    async ({ tipoDocumento, receptor, medioPago, listaPrecio, items, preventaId }) => {
+      let createdDoc = null;
+      setData((prev) => {
+        const nextNum = (Number(prev.emisor.consecutivos[tipoDocumento]) || 0) + 1;
+        const consecutivo = buildConsecutivo20(prev.emisor.sucursal, prev.emisor.terminal, tipoDocumento, nextNum);
+        const situacion = isOfflineMode ? '3' : '1';
+        const clave = buildClave50({
+          cedula: prev.emisor.identificacion,
+          consecutivo20: consecutivo,
+          situacion,
+        });
+
+        const subtotalBruto = items.reduce((a, i) => a + i.subtotalBruto, 0);
+        const totalDescuentos = items.reduce((a, i) => a + i.descuentoMonto, 0);
+        const subtotalNeto = items.reduce((a, i) => a + i.subtotalNeto, 0);
+        const totalImpuesto = items.reduce((a, i) => a + i.impuestoMonto, 0);
+        const total = items.reduce((a, i) => a + i.totalLinea, 0);
+
+        createdDoc = {
+          id: `DOC-${Date.now().toString().slice(-5)}`,
+          tipoDocumento,
+          consecutivo,
+          clave,
+          fecha: new Date().toISOString(),
+          emisorNombre: prev.emisor.nombreComercial,
+          receptor: tipoDocumento === '01' ? receptor : null,
+          medioPago,
+          listaPrecio,
+          items,
+          subtotalBruto,
+          totalDescuentos,
+          subtotalNeto,
+          totalImpuesto,
+          total,
+          estadoHacienda: isOfflineMode ? 'pendiente' : 'aceptado',
+          mensajeHacienda: isOfflineMode
+            ? 'Almacenado en contingencia móvil (Situación 3: Sin Internet). Pendiente de envío a Hacienda.'
+            : `Aceptado en entorno ${prev.emisor.entorno.toUpperCase()} v4.4 (Simulación).`,
+          anuladoPorNC: null,
+          origenOffline: isOfflineMode,
+        };
+
+        // Deduct stock & increment sales volume
+        const productos = prev.productos.map((p) => {
+          const sold = items.find((it) => it.id === p.id);
+          if (!sold) return p;
+          return {
+            ...p,
+            stockSucursal: Math.max(0, Number(p.stockSucursal) - Number(sold.cantidad)),
+            ventas90Dias: Number(p.ventas90Dias) + Number(sold.cantidad),
+          };
+        });
+
+        const preventas = preventaId
+          ? prev.preventas.map((pr) => (pr.id === preventaId ? { ...pr, estado: 'facturada' } : pr))
+          : prev.preventas;
+
+        return {
+          ...prev,
+          productos,
+          preventas,
+          ventas: [createdDoc, ...prev.ventas],
+          emisor: {
+            ...prev.emisor,
+            consecutivos: { ...prev.emisor.consecutivos, [tipoDocumento]: nextNum },
+          },
+        };
+      });
+
+      if (isOfflineMode && createdDoc) {
+        const queued = await enqueueOfflineOperation({ type: 'COMPROBANTE', payload: createdDoc });
+        setOfflineQueue((q) => [...q, queued]);
+        notify(`Contingencia Móvil: Comprobante ${createdDoc.consecutivo} guardado offline.`, 'warning');
+      } else if (createdDoc) {
+        notify(`Comprobante ${createdDoc.consecutivo} emitido y aceptado (v4.4).`, 'success');
+      }
+
+      return createdDoc;
+    },
+    [isOfflineMode, notify]
+  );
+
+  // Sync offline queue to Hacienda (simulated)
+  const syncOfflineQueue = useCallback(async () => {
+    if (isOfflineMode) {
+      notify('Desactiva el Modo Contingencia o recupera internet antes de sincronizar.', 'warning');
+      return;
+    }
+    const items = await getOfflineQueue();
+    if (items.length === 0) {
+      notify('No hay operaciones pendientes en caché local.', 'info');
+      return;
+    }
+    const docIds = items.filter((i) => i.type === 'COMPROBANTE').map((i) => i.payload?.id);
+    setData((prev) => ({
+      ...prev,
+      ventas: prev.ventas.map((v) =>
+        docIds.includes(v.id)
+          ? {
+              ...v,
+              estadoHacienda: 'aceptado',
+              mensajeHacienda: 'Sincronizado desde Contingencia Móvil y aceptado por Hacienda v4.4.',
+            }
+          : v
+      ),
+    }));
+    for (const item of items) {
+      await removeOfflineItem(item.queueId);
+    }
+    setOfflineQueue([]);
+    notify(`Sincronización completada: ${items.length} operación(es) enviadas correctamente.`, 'success');
+  }, [isOfflineMode, notify]);
+
+  // 7. Anular factura con Nota de Crédito Electrónica (03)
+  const anularConNotaCredito = useCallback(
+    (docId, razon = 'Anulación total de comprobante electrónico') => {
+      setData((prev) => {
+        const original = prev.ventas.find((v) => v.id === docId);
+        if (!original || original.anuladoPorNC) return prev;
+
+        const nextNcNum = (Number(prev.emisor.consecutivos['03']) || 0) + 1;
+        const consecutivo = buildConsecutivo20(prev.emisor.sucursal, prev.emisor.terminal, '03', nextNcNum);
+        const clave = buildClave50({ cedula: prev.emisor.identificacion, consecutivo20: consecutivo, situacion: '1' });
+
+        const ncDoc = {
+          ...original,
+          id: `NC-${Date.now().toString().slice(-5)}`,
+          tipoDocumento: '03',
+          consecutivo,
+          clave,
+          fecha: new Date().toISOString(),
+          estadoHacienda: 'aceptado',
+          mensajeHacienda: 'Nota de Crédito Electrónica (03) aceptada por Hacienda v4.4.',
+          anuladoPorNC: null,
+          referencia: {
+            tipoDoc: original.tipoDocumento,
+            clave: original.clave,
+            fecha: original.fecha,
+            codigo: '01',
+            razon,
+          },
+        };
+
+        // Restore stock
+        const productos = prev.productos.map((p) => {
+          const item = (original.items || []).find((i) => i.id === p.id);
+          if (!item) return p;
+          return { ...p, stockSucursal: Number(p.stockSucursal) + Number(item.cantidad) };
+        });
+
+        return {
+          ...prev,
+          productos,
+          ventas: [
+            ncDoc,
+            ...prev.ventas.map((v) => (v.id === docId ? { ...v, anuladoPorNC: consecutivo } : v)),
+          ],
+          emisor: {
+            ...prev.emisor,
+            consecutivos: { ...prev.emisor.consecutivos, '03': nextNcNum },
+          },
+        };
+      });
+      notify('Nota de Crédito Electrónica (03) generada y stock restaurado.', 'success');
+    },
+    [notify]
+  );
+
+  // 8. Cash Register Close (Arqueo diario + automated email)
+  const registrarCierreCaja = useCallback(
+    (cierrePayload) => {
+      const nuevoCierre = {
+        id: `CIE-${Date.now().toString().slice(-5)}`,
+        fecha: new Date().toISOString(),
+        ...cierrePayload,
+      };
+      setData((prev) => ({
+        ...prev,
+        cierresCaja: [nuevoCierre, ...prev.cierresCaja],
+        alertasCorreo: logEmailAlert(prev.alertasCorreo, {
+          tipo: 'cierre_caja',
+          destinatarios: cierrePayload.destinatarios?.join(', ') || prev.emisor.correosCierreCaja,
+          asunto: `📊 Cierre de Caja ${nuevoCierre.id} — ${prev.emisor.nombreComercial}`,
+          resumen: `Esperado: ₡${cierrePayload.totalEsperado.toFixed(2)} | Reportado: ₡${cierrePayload.totalReportado.toFixed(2)} | Diferencia: ₡${cierrePayload.diferenciaTotal.toFixed(2)}`,
+        }),
+      }));
+      notify(`Cierre de caja ${nuevoCierre.id} registrado y enviado por correo.`, 'success');
+      return nuevoCierre;
+    },
+    [logEmailAlert, notify]
+  );
+
+  // 9. Update Replenishment Parameters & Convert to Purchase Order
+  const updateReplenishmentParams = useCallback((params) => {
+    setData((prev) => ({
+      ...prev,
+      parametrosReposicion: { ...prev.parametrosReposicion, ...params },
+    }));
+  }, []);
+
+  const createPurchaseOrder = useCallback(
+    (itemsSugeridos) => {
+      const oc = {
+        id: `OC-${Date.now().toString().slice(-5)}`,
+        fecha: new Date().toISOString(),
+        estado: 'emitida',
+        items: itemsSugeridos,
+        totalEstimado: itemsSugeridos.reduce((acc, it) => acc + it.sugeridoPedir * it.costoActual, 0),
+      };
+      setData((prev) => ({
+        ...prev,
+        ordenesCompra: [oc, ...prev.ordenesCompra],
+      }));
+      notify(`Orden de Compra ${oc.id} generada con ${itemsSugeridos.length} productos.`, 'success');
+      return oc;
+    },
+    [notify]
+  );
+
+  // 10. Update Hacienda v4.4 Emisor Config
+  const updateEmisorConfig = useCallback(
+    (updates) => {
+      setData((prev) => ({
+        ...prev,
+        emisor: { ...prev.emisor, ...updates },
+      }));
+      notify('Configuración tributaria v4.4 (TRIBU-CR) guardada.', 'success');
+    },
+    [notify]
+  );
+
+  // 11. Receive Supplier XML (Mensaje Receptor) + Auto-feed Cost Monitor!
+  const addSupplierXmlPurchase = useCallback(
+    (parsedCompra) => {
+      const nueva = {
+        id: `COMP-XML-${Date.now().toString().slice(-4)}`,
+        ...parsedCompra,
+        estadoReceptor: 'pendiente',
+        consecutivoReceptor: null,
+        costosSincronizados: false,
+      };
+      setData((prev) => ({
+        ...prev,
+        comprasRecibidas: [nueva, ...prev.comprasRecibidas],
+      }));
+      notify(`XML de ${nueva.proveedorNombre} cargado en Recepción de Compras.`, 'success');
+      return nueva;
+    },
+    [notify]
+  );
+
+  const emitirMensajeReceptor = useCallback(
+    (compraId, tipoMensaje, sincronizarCostos = true) => {
+      // tipoMensaje: '05' (Aceptación), '06' (Parcial), '07' (Rechazo)
+      let affectedAlerts = [];
+      setData((prev) => {
+        const compra = prev.comprasRecibidas.find((c) => c.id === compraId);
+        if (!compra) return prev;
+
+        const nextNum = (Number(prev.emisor.consecutivos[tipoMensaje]) || 0) + 1;
+        const consecutivoReceptor = buildConsecutivo20(prev.emisor.sucursal, prev.emisor.terminal, tipoMensaje, nextNum);
+        const xmlMr = buildMensajeReceptorXml(compra, tipoMensaje, consecutivoReceptor, prev.emisor);
+
+        let nextProducts = prev.productos;
+        let nextAlerts = prev.alertasCorreo;
+        const umbral = Number(prev.emisor.umbralAlertaVariacionPct) || 5;
+
+        if (sincronizarCostos && (tipoMensaje === '05' || tipoMensaje === '06')) {
+          nextProducts = prev.productos.map((p) => {
+            const match = compra.items.find(
+              (it) =>
+                (it.codigo && it.codigo.toLowerCase() === p.codigo.toLowerCase()) ||
+                (it.cabys && it.cabys === p.cabys && it.descripcion.toLowerCase().includes(p.descripcion.split(' ')[0].toLowerCase()))
+            );
+            if (!match) return p;
+
+            const nuevoCosto = Number(match.costoUnitario) || p.costoActual;
+            const varPct = p.costoActual > 0 ? ((nuevoCosto - p.costoActual) / p.costoActual) * 100 : 0;
+            if (Math.abs(varPct) >= umbral) {
+              affectedAlerts.push(`${p.descripcion} (${varPct > 0 ? '+' : ''}${varPct.toFixed(1)}%)`);
+            }
+            return {
+              ...p,
+              costoAnterior: p.costoActual,
+              costoActual: nuevoCosto,
+              stockBodega: Number(p.stockBodega) + Number(match.cantidad || 0),
+              historialCostos: [
+                ...p.historialCostos,
+                {
+                  fecha: new Date().toISOString().slice(0, 10),
+                  costo: nuevoCosto,
+                  proveedor: compra.proveedorNombre,
+                },
+              ],
+            };
+          });
+
+          if (affectedAlerts.length > 0) {
+            nextAlerts = logEmailAlert(nextAlerts, {
+              tipo: 'alerta_costo',
+              destinatarios: prev.emisor.correosAlertasCosto,
+              asunto: `⚠️ Alerta XML Compras (> ${umbral}%) — ${compra.proveedorNombre}`,
+              resumen: `Costos actualizados desde factura ${compra.consecutivoProveedor}: ${affectedAlerts.join(', ')}`,
+            });
+          }
+        }
+
+        return {
+          ...prev,
+          productos: nextProducts,
+          alertasCorreo: nextAlerts,
+          comprasRecibidas: prev.comprasRecibidas.map((c) =>
+            c.id === compraId
+              ? {
+                  ...c,
+                  estadoReceptor: tipoMensaje,
+                  consecutivoReceptor,
+                  xmlMensajeReceptor: xmlMr,
+                  costosSincronizados: sincronizarCostos && (tipoMensaje === '05' || tipoMensaje === '06'),
+                }
+              : c
+          ),
+          emisor: {
+            ...prev.emisor,
+            consecutivos: { ...prev.emisor.consecutivos, [tipoMensaje]: nextNum },
+          },
+        };
+      });
+
+      const labelMap = { '05': 'Aceptación Total (05)', '06': 'Aceptación Parcial (06)', '07': 'Rechazo (07)' };
+      if (affectedAlerts.length > 0) {
+        notify(`${labelMap[tipoMensaje]} emitido + Alerta de variación de costos enviada (${affectedAlerts.length} art.).`, 'warning');
+      } else {
+        notify(`Mensaje Receptor ${labelMap[tipoMensaje]} emitido ante Hacienda v4.4.`, 'success');
+      }
+    },
+    [logEmailAlert, notify]
+  );
+
+  const value = {
+    data,
+    isOfflineMode,
+    setIsOfflineMode,
+    offlineQueue,
+    toast,
+    notify,
+    resetAllToZero,
+    restoreDemoData,
+    importProductsBulk,
+    upsertProduct,
+    updateProductPricingAndCost,
+    createPreventa,
+    updatePreventaStatus,
+    emitirComprobante,
+    syncOfflineQueue,
+    anularConNotaCredito,
+    registrarCierreCaja,
+    updateReplenishmentParams,
+    createPurchaseOrder,
+    updateEmisorConfig,
+    addSupplierXmlPurchase,
+    emitirMensajeReceptor,
+    buildSignedXmlV44,
+    buildHaciendaResponseXml,
+  };
+
+  return <PosNuevoContext.Provider value={value}>{children}</PosNuevoContext.Provider>;
+}
+
+export function usePosNuevo() {
+  const ctx = useContext(PosNuevoContext);
+  if (!ctx) throw new Error('usePosNuevo debe usarse dentro de PosNuevoProvider');
+  return ctx;
+}

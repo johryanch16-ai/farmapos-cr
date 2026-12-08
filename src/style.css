@@ -2095,3 +2095,42 @@ body {
   font-size: 14px;
   padding: 4px;
 }
+
+/* ---------------- Botón Destacado: Punto de Venta Nuevo (Sandbox v4.4) ---------------- */
+.nav-pos-nuevo-tab {
+  background: linear-gradient(135deg, #ecfdf5 0%, #eff6ff 100%) !important;
+  border: 1.5px solid #10b981 !important;
+  color: #065f46 !important;
+  font-weight: 700 !important;
+}
+
+.nav-pos-nuevo-tab:hover {
+  background: linear-gradient(135deg, #d1fae5 0%, #dbeafe 100%) !important;
+  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.22);
+}
+
+.nav-pos-nuevo-tab.active {
+  background: linear-gradient(135deg, #059669 0%, #0f766e 100%) !important;
+  color: #ffffff !important;
+  border-color: #047857 !important;
+  box-shadow: 0 6px 16px rgba(5, 150, 105, 0.3) !important;
+}
+
+.nav-pos-nuevo-badge {
+  background: #059669;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 999px;
+  letter-spacing: 0.02em;
+}
+
+.nav-pos-nuevo-tab.active .nav-pos-nuevo-badge {
+  background: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+}
+
+#pos-nuevo-root {
+  user-select: text;
+}

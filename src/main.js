@@ -207,6 +207,10 @@ function switchView(viewName) {
     renderClientesView();
   } else if (viewName === 'analisis') {
     renderAnalisisView();
+  } else if (viewName === 'pos-nuevo') {
+    import('./pos-nuevo/mountPosNuevo.jsx').then(({ mountPosNuevo }) => {
+      mountPosNuevo();
+    });
   }
 }
 
@@ -1834,6 +1838,7 @@ function emitirComprobanteFiscal() {
 // ----------------- Listeners de Teclado Globales (F1 - F12) -----------------
 function setupKeyboardShortcuts() {
   window.addEventListener('keydown', (e) => {
+    if (state.currentView === 'pos-nuevo') return;
     if (e.key === 'F1') {
       e.preventDefault();
       switchView('pos');
