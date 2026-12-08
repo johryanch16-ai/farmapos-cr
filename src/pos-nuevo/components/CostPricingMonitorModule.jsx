@@ -161,11 +161,11 @@ export default function CostPricingMonitorModule() {
                 <th className="px-3 py-3 font-bold text-right">Costo Anterior / Actual</th>
                 <th className="px-3 py-3 font-bold text-center">Tendencia</th>
                 <th className="px-3 py-3 font-bold text-right">Competencia</th>
-                <th className="px-3 py-3 font-bold text-right">
-                  {data.listasPrecios?.[0]?.nombre || 'Detalle'} / {data.listasPrecios?.[1]?.nombre || 'May.'} / {data.listasPrecios?.[2]?.nombre || 'Esp.'}
+                <th className="px-3 py-3 font-bold text-left">
+                  Listas de Precios
                 </th>
                 <th className="px-3 py-3 font-bold text-center">Margen Real</th>
-                <th className="px-3 py-3 font-bold text-center">Desc. Máx / Mín %</th>
+                <th className="px-3 py-3 font-bold text-left">Límites (Desc. / Margen)</th>
                 <th className="px-3 py-3 font-bold text-right">Acciones</th>
               </tr>
             </thead>
@@ -237,36 +237,62 @@ export default function CostPricingMonitorModule() {
                       )}
                     </td>
 
-                    <td className="px-3 py-3 text-right font-mono">
+                    <td className="px-3 py-3 font-mono">
                       {isEditing ? (
-                        <div className="flex flex-col items-end gap-1">
-                          <input
-                            type="number"
-                            value={draft.detalle}
-                            onChange={(e) => setDraft({ ...draft, detalle: e.target.value })}
-                            className="w-24 rounded border border-emerald-400 px-1.5 py-0.5 text-right text-[11px]"
-                            placeholder="Detalle"
-                          />
-                          <input
-                            type="number"
-                            value={draft.mayorista}
-                            onChange={(e) => setDraft({ ...draft, mayorista: e.target.value })}
-                            className="w-24 rounded border border-slate-300 px-1.5 py-0.5 text-right text-[11px]"
-                            placeholder="Mayorista"
-                          />
-                          <input
-                            type="number"
-                            value={draft.especial}
-                            onChange={(e) => setDraft({ ...draft, especial: e.target.value })}
-                            className="w-24 rounded border border-slate-300 px-1.5 py-0.5 text-right text-[11px]"
-                            placeholder="Especial"
-                          />
+                        <div className="flex flex-col gap-1.5 min-w-[190px]">
+                          <label className="flex items-center justify-between gap-2">
+                            <span className="font-sans text-[11px] font-bold text-emerald-700">
+                              {data.listasPrecios?.[0]?.nombre || 'Detalle'}:
+                            </span>
+                            <input
+                              type="number"
+                              value={draft.detalle}
+                              onChange={(e) => setDraft({ ...draft, detalle: e.target.value })}
+                              className="w-24 rounded-lg border border-emerald-400 bg-white px-2 py-1 text-right text-xs font-bold text-slate-900"
+                            />
+                          </label>
+                          <label className="flex items-center justify-between gap-2">
+                            <span className="font-sans text-[11px] font-bold text-indigo-700">
+                              {data.listasPrecios?.[1]?.nombre || 'Mayorista'}:
+                            </span>
+                            <input
+                              type="number"
+                              value={draft.mayorista}
+                              onChange={(e) => setDraft({ ...draft, mayorista: e.target.value })}
+                              className="w-24 rounded-lg border border-indigo-300 bg-white px-2 py-1 text-right text-xs font-semibold text-slate-900"
+                            />
+                          </label>
+                          <label className="flex items-center justify-between gap-2">
+                            <span className="font-sans text-[11px] font-bold text-amber-700">
+                              {data.listasPrecios?.[2]?.nombre || 'Especial'}:
+                            </span>
+                            <input
+                              type="number"
+                              value={draft.especial}
+                              onChange={(e) => setDraft({ ...draft, especial: e.target.value })}
+                              className="w-24 rounded-lg border border-amber-300 bg-white px-2 py-1 text-right text-xs font-semibold text-slate-900"
+                            />
+                          </label>
                         </div>
                       ) : (
-                        <div className="space-y-0.5">
-                          <div className="font-bold text-slate-900">D: {formatCRC(p.precios?.detalle)}</div>
-                          <div className="text-[10px] text-slate-500">
-                            M: {formatCRC(p.precios?.mayorista)} • E: {formatCRC(p.precios?.especial)}
+                        <div className="space-y-1 min-w-[175px]">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-sans rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
+                              {data.listasPrecios?.[0]?.nombre || 'Detalle'}
+                            </span>
+                            <span className="font-bold text-slate-900">{formatCRC(p.precios?.detalle)}</span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-sans rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700">
+                              {data.listasPrecios?.[1]?.nombre || 'Mayorista'}
+                            </span>
+                            <span className="text-[11px] font-semibold text-slate-700">{formatCRC(p.precios?.mayorista)}</span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-sans rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-700">
+                              {data.listasPrecios?.[2]?.nombre || 'Especial'}
+                            </span>
+                            <span className="text-[11px] font-semibold text-slate-700">{formatCRC(p.precios?.especial)}</span>
                           </div>
                         </div>
                       )}
@@ -289,60 +315,79 @@ export default function CostPricingMonitorModule() {
                       </span>
                     </td>
 
-                    <td className="px-3 py-3 text-center">
+                    <td className="px-3 py-3">
                       {isEditing ? (
-                        <div className="flex items-center justify-center gap-1">
-                          <input
-                            type="number"
-                            value={draft.descuentoMaxAutorizado}
-                            onChange={(e) => setDraft({ ...draft, descuentoMaxAutorizado: e.target.value })}
-                            className="w-12 rounded border border-slate-300 px-1 py-0.5 text-center text-[11px]"
-                            title="Desc. Máximo %"
-                          />
-                          <span>/</span>
-                          <input
-                            type="number"
-                            value={draft.margenMinimoPct}
-                            onChange={(e) => setDraft({ ...draft, margenMinimoPct: e.target.value })}
-                            className="w-12 rounded border border-slate-300 px-1 py-0.5 text-center text-[11px]"
-                            title="Margen Mínimo %"
-                          />
+                        <div className="flex flex-col gap-1.5 min-w-[155px]">
+                          <label className="flex items-center justify-between gap-1.5">
+                            <span className="text-[11px] font-bold text-slate-600">Desc. Máx:</span>
+                            <div className="flex items-center gap-1">
+                              <input
+                                type="number"
+                                min={0}
+                                max={80}
+                                value={draft.descuentoMaxAutorizado}
+                                onChange={(e) => setDraft({ ...draft, descuentoMaxAutorizado: e.target.value })}
+                                className="w-14 rounded-lg border border-slate-300 bg-white px-1.5 py-1 text-center font-mono text-xs font-bold"
+                              />
+                              <span className="text-[11px] font-bold text-slate-500">%</span>
+                            </div>
+                          </label>
+                          <label className="flex items-center justify-between gap-1.5">
+                            <span className="text-[11px] font-bold text-slate-600">Margen Mín:</span>
+                            <div className="flex items-center gap-1">
+                              <input
+                                type="number"
+                                min={0}
+                                max={90}
+                                value={draft.margenMinimoPct}
+                                onChange={(e) => setDraft({ ...draft, margenMinimoPct: e.target.value })}
+                                className="w-14 rounded-lg border border-slate-300 bg-white px-1.5 py-1 text-center font-mono text-xs font-bold"
+                              />
+                              <span className="text-[11px] font-bold text-slate-500">%</span>
+                            </div>
+                          </label>
                         </div>
                       ) : (
-                        <div className="font-mono text-[11px] text-slate-700">
-                          Desc ≤ {p.descuentoMaxAutorizado}%
-                          <div className="text-[10px] text-slate-400">Mín: {p.margenMinimoPct}%</div>
+                        <div className="space-y-1 min-w-[130px] text-[11px]">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-slate-500">Desc. Máx:</span>
+                            <span className="font-mono font-bold text-slate-800">{p.descuentoMaxAutorizado}%</span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-slate-500">Margen Mín:</span>
+                            <span className="font-mono font-bold text-emerald-700">{p.margenMinimoPct}%</span>
+                          </div>
                         </div>
                       )}
                     </td>
 
                     <td className="px-3 py-3 text-right whitespace-nowrap">
                       {isEditing ? (
-                        <div className="inline-flex gap-1">
+                        <div className="inline-flex flex-col gap-1.5">
                           <button
                             onClick={() => saveEdit(p)}
-                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-700"
+                            className="pn-btn-primary inline-flex items-center justify-center gap-1 rounded-lg px-3 py-1.5 text-[11px] font-bold"
                           >
                             <Save className="h-3.5 w-3.5" /> Guardar
                           </button>
                           <button
                             onClick={() => setEditingId(null)}
-                            className="rounded-lg border border-slate-200 px-2 py-1.5 text-[11px] font-semibold text-slate-600"
+                            className="pn-btn-outline rounded-lg px-3 py-1 text-[11px] font-bold"
                           >
                             Cancelar
                           </button>
                         </div>
                       ) : (
-                        <div className="inline-flex gap-1">
+                        <div className="inline-flex gap-1.5">
                           <button
                             onClick={() => startEdit(p)}
-                            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-100"
+                            className="pn-btn-outline rounded-lg px-3 py-1.5 text-[11px] font-bold"
                           >
                             Ajustar
                           </button>
                           <button
                             onClick={() => setHistoryProduct(p)}
-                            className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-500 hover:bg-slate-100"
+                            className="pn-btn-outline rounded-lg p-1.5 text-slate-500"
                             title="Ver historial de costos"
                           >
                             <History className="h-3.5 w-3.5" />

@@ -55,13 +55,14 @@ function PosNuevoShell() {
   const pendingCompras = data.comprasRecibidas.filter((c) => c.estadoReceptor === 'pendiente').length;
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-24 lg:pb-10 text-slate-900">
+    <div className="min-h-screen pb-24 lg:pb-10 text-slate-900">
       {/* Top SaaS Sandbox Control Bar */}
-      <div className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
+      <div className="sticky top-0 z-30 border-b border-slate-200/90 bg-white/95 backdrop-blur-md shadow-sm">
+        <div className="h-1 w-full bg-gradient-to-r from-emerald-500 via-teal-500 to-indigo-500" />
         <div className="mx-auto max-w-[1440px] px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
           {/* Brand & Isolation Badge */}
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-600 to-teal-700 text-white font-extrabold text-sm shadow-sm">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500 via-teal-600 to-cyan-700 text-white font-extrabold text-sm shadow-md shadow-emerald-600/25">
               4.4
             </div>
             <div>
@@ -69,14 +70,14 @@ function PosNuevoShell() {
                 <h1 className="text-sm sm:text-base font-extrabold tracking-tight text-slate-900">
                   Punto de Venta Nuevo
                 </h1>
-                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-emerald-800">
+                <span className="rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white shadow-sm">
                   Sandbox Aislado
                 </span>
                 <span
-                  className={`hidden sm:inline-block rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                  className={`hidden sm:inline-block rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase ${
                     data.emisor.entorno === 'produccion'
-                      ? 'bg-indigo-100 text-indigo-800'
-                      : 'bg-amber-100 text-amber-800'
+                      ? 'border-indigo-200 bg-indigo-50 text-indigo-700'
+                      : 'border-amber-200 bg-amber-50 text-amber-800'
                   }`}
                 >
                   {data.emisor.entorno === 'produccion' ? 'Hacienda Prod' : 'Hacienda Pruebas'}
@@ -93,21 +94,21 @@ function PosNuevoShell() {
             {/* Offline Contingency Switch */}
             <button
               onClick={() => setIsOfflineMode((v) => !v)}
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition ${
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold shadow-sm transition ${
                 isOfflineMode
-                  ? 'border-amber-300 bg-amber-100 text-amber-900'
-                  : 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                  ? 'border-amber-300 bg-gradient-to-b from-amber-50 to-amber-100 text-amber-900'
+                  : 'border-emerald-200 bg-gradient-to-b from-emerald-50 to-teal-50 text-emerald-800 hover:border-emerald-300'
               }`}
               title="Simular caída de luz o internet (Contingencia Móvil)"
             >
-              {isOfflineMode ? <WifiOff className="h-3.5 w-3.5" /> : <Wifi className="h-3.5 w-3.5" />}
+              {isOfflineMode ? <WifiOff className="h-3.5 w-3.5 text-amber-600" /> : <Wifi className="h-3.5 w-3.5 text-emerald-600" />}
               <span className="hidden sm:inline">{isOfflineMode ? 'Contingencia Offline' : 'En Línea'}</span>
             </button>
 
             {offlineQueue.length > 0 && (
               <button
                 onClick={syncOfflineQueue}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-700 animate-pulse"
+                className="pn-btn-indigo inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold animate-pulse"
               >
                 <RefreshCw className="h-3.5 w-3.5" /> Sincronizar ({offlineQueue.length})
               </button>
@@ -115,7 +116,7 @@ function PosNuevoShell() {
 
             <button
               onClick={restoreDemoData}
-              className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+              className="pn-btn-outline inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold"
               title="Restaurar catálogo y datos de demostración"
             >
               <DatabaseBackup className="h-3.5 w-3.5 text-indigo-600" />
@@ -124,7 +125,7 @@ function PosNuevoShell() {
 
             <button
               onClick={() => setConfirmZeroOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-gradient-to-b from-rose-50 to-rose-100/80 px-3 py-1.5 text-xs font-bold text-rose-700 shadow-sm hover:border-rose-300 hover:from-rose-100 hover:to-rose-100"
               title="Dejar en cero precios, costos, inventarios, consecutivos y ventas"
             >
               <RotateCcw className="h-3.5 w-3.5" />
@@ -134,8 +135,8 @@ function PosNuevoShell() {
         </div>
 
         {/* Desktop Internal Navigation */}
-        <div className="hidden lg:block border-t border-slate-100 bg-slate-50/70">
-          <div className="mx-auto max-w-[1440px] px-5 py-1.5 flex items-center gap-1 overflow-x-auto">
+        <div className="hidden lg:block border-t border-slate-100 bg-gradient-to-b from-slate-50/90 to-white">
+          <div className="mx-auto max-w-[1440px] px-5 py-2 flex items-center gap-1.5 overflow-x-auto">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;
@@ -151,16 +152,16 @@ function PosNuevoShell() {
                   onClick={() => setActiveTab(item.id)}
                   className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition whitespace-nowrap ${
                     isActive
-                      ? 'bg-slate-900 text-white shadow-sm'
-                      : 'text-slate-600 hover:bg-white hover:text-slate-900'
+                      ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-md shadow-emerald-600/25'
+                      : 'text-slate-600 border border-transparent hover:border-slate-200 hover:bg-white hover:text-slate-900 hover:shadow-sm'
                   }`}
                 >
-                  <Icon className={`h-4 w-4 ${isActive ? 'text-emerald-400' : 'text-slate-400'}`} />
+                  <Icon className={`h-4 w-4 ${isActive ? 'text-emerald-100' : 'text-teal-600'}`} />
                   <span>{item.label}</span>
                   {badge > 0 && (
                     <span
                       className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
-                        isActive ? 'bg-emerald-500 text-white' : 'bg-indigo-100 text-indigo-700'
+                        isActive ? 'bg-white/25 text-white' : 'bg-indigo-100 text-indigo-700'
                       }`}
                     >
                       {badge}
