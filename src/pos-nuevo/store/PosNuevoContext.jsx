@@ -1,5 +1,10 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
-import { createSeedState, createZeroedState } from '../data/seedData';
+import {
+  createSeedState,
+  createZeroedState,
+  DEFAULT_CLIENTES,
+  DEFAULT_LISTAS_PRECIOS,
+} from '../data/seedData';
 import {
   buildClave50,
   buildConsecutivo20,
@@ -27,7 +32,13 @@ function loadPersistedState() {
     if (!parsed || !parsed.emisor || !Array.isArray(parsed.productos)) {
       return createSeedState();
     }
-    return parsed;
+    return {
+      ...parsed,
+      clientes: Array.isArray(parsed.clientes) ? parsed.clientes : structuredClone(DEFAULT_CLIENTES),
+      listasPrecios: Array.isArray(parsed.listasPrecios)
+        ? parsed.listasPrecios
+        : structuredClone(DEFAULT_LISTAS_PRECIOS),
+    };
   } catch {
     return createSeedState();
   }
@@ -344,9 +355,31 @@ export function PosNuevoProvider({ children }) {
           ? prev.preventas.map((pr) => (pr.id === preventaId ? { ...pr, estado: 'facturada' } : pr))
           : prev.preventas;
 
+        // Auto-guardar o actualizar cliente si viene con nombre y cédula
+        let nextClientes = prev.clientes || [];
+        if (receptor && receptor.numeroId?.trim() && receptor.nombre?.trim()) {
+          const cleanId = receptor.numeroId.trim();
+          const idx = nextClientes.findIndex((c) => c.numeroId === cleanId);
+          const clienteRecord = {
+            id: idx >= 0 ? nextClientes[idx].id : `CLI-${Date.now().toString().slice(-5)}`,
+            tipoId: receptor.tipoId || '01',
+            numeroId: cleanId,
+            nombre: receptor.nombre.trim(),
+            correo: (receptor.correo || '').trim(),
+            actividadEconomica: (receptor.actividadEconomica || '477201').trim(),
+            telefono: (receptor.telefono || '').trim(),
+            listaPrecioPreferida: listaPrecio || 'detalle',
+          };
+          nextClientes =
+            idx >= 0
+              ? nextClientes.map((c, i) => (i === idx ? clienteRecord : c))
+              : [clienteRecord, ...nextClientes];
+        }
+
         return {
           ...prev,
           productos,
+          clientes: nextClientes,
           preventas,
           ventas: [createdDoc, ...prev.ventas],
           emisor: {
@@ -626,6 +659,69 @@ export function PosNuevoProvider({ children }) {
     [logEmailAlert, notify]
   );
 
+  // 12. Clientes frecuentes (guardar / actualizar / eliminar)
+  const upsertCliente = useCallback(
+    (cliente) => {
+      const cleanId = String(cliente.numeroId || '').trim();
+      const cleanNombre = String(cliente.nombre || '').trim();
+      if (!cleanNombre) {
+        notify('Ingresa al menos el nombre del cliente para guardarlo.', 'warning');
+        return null;
+      }
+      let savedRecord = null;
+      setData((prev) => {
+        const list = prev.clientes || [];
+        const existingIdx = cleanId
+          ? list.findIndex((c) => c.numeroId === cleanId)
+          : list.findIndex((c) => c.id === cliente.id);
+
+        savedRecord = {
+          id: existingIdx >= 0 ? list[existingIdx].id : `CLI-${Date.now().toString().slice(-5)}`,
+          tipoId: cliente.tipoId || '01',
+          numeroId: cleanId,
+          nombre: cleanNombre,
+          correo: String(cliente.correo || '').trim(),
+          actividadEconomica: String(cliente.actividadEconomica || '477201').trim(),
+          telefono: String(cliente.telefono || '').trim(),
+          listaPrecioPreferida: cliente.listaPrecioPreferida || 'detalle',
+        };
+
+        const nextClientes =
+          existingIdx >= 0
+            ? list.map((c, i) => (i === existingIdx ? savedRecord : c))
+            : [savedRecord, ...list];
+
+        return { ...prev, clientes: nextClientes };
+      });
+      notify(`Cliente "${cleanNombre}" guardado para futuras ventas.`, 'success');
+      return savedRecord;
+    },
+    [notify]
+  );
+
+  const deleteCliente = useCallback(
+    (clienteId) => {
+      setData((prev) => ({
+        ...prev,
+        clientes: (prev.clientes || []).filter((c) => c.id !== clienteId),
+      }));
+      notify('Cliente eliminado del directorio.', 'info');
+    },
+    [notify]
+  );
+
+  // 13. Configurar nombres / descripciones de Listas de Precios (Detalle / Mayorista / Especial)
+  const updateListasPrecios = useCallback(
+    (nuevasListas) => {
+      setData((prev) => ({
+        ...prev,
+        listasPrecios: nuevasListas,
+      }));
+      notify('Nombres de listas de precios actualizados.', 'success');
+    },
+    [notify]
+  );
+
   const value = {
     data,
     isOfflineMode,
@@ -649,6 +745,9 @@ export function PosNuevoProvider({ children }) {
     updateEmisorConfig,
     addSupplierXmlPurchase,
     emitirMensajeReceptor,
+    upsertCliente,
+    deleteCliente,
+    updateListasPrecios,
     buildSignedXmlV44,
     buildHaciendaResponseXml,
   };

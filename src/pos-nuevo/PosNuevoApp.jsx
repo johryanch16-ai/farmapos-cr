@@ -175,7 +175,7 @@ function PosNuevoShell() {
 
       {/* Active Module Content */}
       <main className="mx-auto max-w-[1440px] px-3 sm:px-5 pt-4">
-        {activeTab === 'pos' && <PosTerminalModule />}
+        {activeTab === 'pos' && <PosTerminalModule onNavigate={setActiveTab} />}
         {activeTab === 'cierre' && <CashCloseModule />}
         {activeTab === 'costos' && <CostPricingMonitorModule />}
         {activeTab === 'reposicion' && <ReplenishmentModule />}

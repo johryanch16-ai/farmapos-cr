@@ -21,6 +21,9 @@
 #pos-nuevo-root button {
   cursor: pointer;
   font-family: inherit;
+  border-style: solid;
+  border-width: 0;
+  background-color: transparent;
 }
 
 #pos-nuevo-root input,

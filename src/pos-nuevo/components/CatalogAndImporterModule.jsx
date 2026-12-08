@@ -605,7 +605,7 @@ export default function CatalogAndImporterModule() {
             </div>
 
             {/* Costs, Prices & Stock */}
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
               <div>
                 <label className="block text-[11px] font-bold text-slate-600 mb-1">Costo (₡)</label>
                 <input
@@ -616,7 +616,9 @@ export default function CatalogAndImporterModule() {
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Precio Detalle</label>
+                <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                  {data.listasPrecios?.[0]?.nombre || 'Detalle'}
+                </label>
                 <input
                   type="number"
                   value={editingForm.precios.detalle}
@@ -630,7 +632,9 @@ export default function CatalogAndImporterModule() {
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Precio Mayorista</label>
+                <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                  {data.listasPrecios?.[1]?.nombre || 'Mayorista'}
+                </label>
                 <input
                   type="number"
                   value={editingForm.precios.mayorista}
@@ -638,6 +642,22 @@ export default function CatalogAndImporterModule() {
                     setEditingForm({
                       ...editingForm,
                       precios: { ...editingForm.precios, mayorista: e.target.value },
+                    })
+                  }
+                  className="w-full rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                  {data.listasPrecios?.[2]?.nombre || 'Especial'}
+                </label>
+                <input
+                  type="number"
+                  value={editingForm.precios.especial}
+                  onChange={(e) =>
+                    setEditingForm({
+                      ...editingForm,
+                      precios: { ...editingForm.precios, especial: e.target.value },
                     })
                   }
                   className="w-full rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs font-mono"

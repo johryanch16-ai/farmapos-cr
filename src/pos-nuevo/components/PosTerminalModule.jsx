@@ -14,6 +14,12 @@ import {
   Tag,
   UserCheck,
   ChevronRight,
+  SlidersHorizontal,
+  UserPlus,
+  Users,
+  X,
+  Save,
+  ArrowUpRight,
 } from 'lucide-react';
 import { usePosNuevo } from '../store/PosNuevoContext';
 import {
@@ -24,12 +30,14 @@ import {
 } from '../data/haciendaConstants';
 import TicketPreviewModal from './TicketPreviewModal';
 
-export default function PosTerminalModule() {
+export default function PosTerminalModule({ onNavigate }) {
   const {
     data,
     isOfflineMode,
     createPreventa,
     emitirComprobante,
+    upsertCliente,
+    updateListasPrecios,
     notify,
   } = usePosNuevo();
 
@@ -44,6 +52,17 @@ export default function PosTerminalModule() {
   const [clienteRefPreventa, setClienteRefPreventa] = useState('');
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
   const [previewDoc, setPreviewDoc] = useState(null);
+  const [editListsModalOpen, setEditListsModalOpen] = useState(false);
+  const [listsDraft, setListsDraft] = useState([]);
+  const [selectedClienteId, setSelectedClienteId] = useState('');
+
+  const listasPrecios = data.listasPrecios || [
+    { id: 'detalle', nombre: 'Detalle', descripcion: 'Precio público general' },
+    { id: 'mayorista', nombre: 'Mayorista', descripcion: 'Precio por volumen' },
+    { id: 'especial', nombre: 'Especial', descripcion: 'Convenios o VIP' },
+  ];
+  const activeListaObj = listasPrecios.find((l) => l.id === listaPrecio) || listasPrecios[0];
+  const clientesGuardados = data.clientes || [];
 
   // Receptor data (required when tipoDocumento === '01' Factura Electrónica)
   const [receptor, setReceptor] = useState({
@@ -52,7 +71,48 @@ export default function PosTerminalModule() {
     nombre: '',
     correo: '',
     actividadEconomica: '477201',
+    telefono: '',
   });
+
+  const handleSelectSavedCliente = (cliId) => {
+    setSelectedClienteId(cliId);
+    if (!cliId) {
+      setReceptor({ tipoId: '01', numeroId: '', nombre: '', correo: '', actividadEconomica: '477201', telefono: '' });
+      setClienteRefPreventa('');
+      return;
+    }
+    const found = clientesGuardados.find((c) => c.id === cliId);
+    if (found) {
+      setReceptor({
+        tipoId: found.tipoId || '01',
+        numeroId: found.numeroId || '',
+        nombre: found.nombre || '',
+        correo: found.correo || '',
+        actividadEconomica: found.actividadEconomica || '477201',
+        telefono: found.telefono || '',
+      });
+      setClienteRefPreventa(found.nombre || '');
+      if (found.listaPrecioPreferida) {
+        setListaPrecio(found.listaPrecioPreferida);
+      }
+      notify(`Cliente "${found.nombre}" seleccionado (Lista: ${found.listaPrecioPreferida || 'detalle'}).`, 'info');
+    }
+  };
+
+  const handleSaveCurrentCliente = () => {
+    const saved = upsertCliente({
+      ...receptor,
+      listaPrecioPreferida: listaPrecio,
+    });
+    if (saved) {
+      setSelectedClienteId(saved.id);
+    }
+  };
+
+  const openEditListsModal = () => {
+    setListsDraft(structuredClone(listasPrecios));
+    setEditListsModalOpen(true);
+  };
 
   const categorias = useMemo(() => {
     const set = new Set(data.productos.map((p) => p.categoria || 'General'));
@@ -259,26 +319,32 @@ export default function PosTerminalModule() {
           </button>
         </div>
 
-        {/* Lista de precios selector */}
-        <div className="flex items-center gap-2">
+        {/* Lista de precios selector + Configurar Listas */}
+        <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs font-semibold text-slate-500">Lista:</span>
           <div className="inline-flex rounded-xl border border-slate-200 bg-white p-0.5">
-            {[
-              { id: 'detalle', label: 'Detalle' },
-              { id: 'mayorista', label: 'Mayorista' },
-              { id: 'especial', label: 'Especial' },
-            ].map((lp) => (
+            {listasPrecios.map((lp) => (
               <button
                 key={lp.id}
                 onClick={() => setListaPrecio(lp.id)}
+                title={lp.descripcion || lp.nombre}
                 className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                   listaPrecio === lp.id ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'
                 }`}
               >
-                {lp.label}
+                {lp.nombre}
               </button>
             ))}
           </div>
+          <button
+            type="button"
+            onClick={openEditListsModal}
+            className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+            title="Renombrar listas de precios o ir a editar sus precios"
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5 text-emerald-600" />
+            <span>Editar listas</span>
+          </button>
         </div>
       </div>
 
@@ -425,7 +491,7 @@ export default function PosTerminalModule() {
                     <div className="flex items-end justify-between border-t border-slate-100 pt-2">
                       <div>
                         <div className="text-[10px] uppercase font-semibold text-slate-400">
-                          Precio {listaPrecio}
+                          Precio {activeListaObj?.nombre || listaPrecio}
                         </div>
                         <div className="text-base font-extrabold text-emerald-700">{formatCRC(price)}</div>
                       </div>
@@ -472,11 +538,52 @@ export default function PosTerminalModule() {
                 </button>
               </div>
 
+              {/* Selector rápido de Clientes Guardados */}
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-2.5 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-700">
+                    <Users className="h-3.5 w-3.5 text-emerald-600" />
+                    Cliente Guardado ({clientesGuardados.length})
+                  </span>
+                  {selectedClienteId && (
+                    <button
+                      type="button"
+                      onClick={() => handleSelectSavedCliente('')}
+                      className="text-[10px] font-bold text-slate-500 hover:text-rose-600"
+                    >
+                      Limpiar selección
+                    </button>
+                  )}
+                </div>
+                <select
+                  value={selectedClienteId}
+                  onChange={(e) => handleSelectSavedCliente(e.target.value)}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800"
+                >
+                  <option value="">-- Seleccionar cliente guardado o escribir uno nuevo --</option>
+                  {clientesGuardados.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.nombre} {c.numeroId ? `(${c.numeroId})` : ''} • Lista {c.listaPrecioPreferida || 'detalle'}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               {/* Datos Receptor (Obligatorios para Factura Electrónica v4.4) */}
               {tipoDocumento === '01' ? (
                 <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-3 space-y-2">
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-indigo-900">
-                    <UserCheck className="h-4 w-4 text-indigo-600" /> Datos del Receptor (Obligatorios FE v4.4)
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-indigo-900">
+                      <UserCheck className="h-4 w-4 text-indigo-600" /> Datos del Receptor (FE v4.4)
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleSaveCurrentCliente}
+                      className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 text-[10px] font-bold text-white hover:bg-indigo-700"
+                      title="Guardar cliente en el directorio para no volver a escribirlo"
+                    >
+                      <UserPlus className="h-3 w-3" /> Guardar cliente
+                    </button>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     <select
@@ -524,15 +631,40 @@ export default function PosTerminalModule() {
                       className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-mono"
                     />
                   </div>
+                  <p className="text-[10px] text-indigo-700">
+                    Al facturar o pulsar &ldquo;Guardar cliente&rdquo;, sus datos y lista de precio quedan guardados para futuras ventas.
+                  </p>
                 </div>
               ) : (
-                <input
-                  type="text"
-                  placeholder="Referencia rápida para Preventa / Cliente (opcional)"
-                  value={clienteRefPreventa}
-                  onChange={(e) => setClienteRefPreventa(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs focus:bg-white focus:outline-none focus:border-emerald-500"
-                />
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    placeholder="Referencia rápida para Preventa / Cliente (opcional)"
+                    value={clienteRefPreventa}
+                    onChange={(e) => setClienteRefPreventa(e.target.value)}
+                    className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs focus:bg-white focus:outline-none focus:border-emerald-500"
+                  />
+                  {clienteRefPreventa.trim() && !selectedClienteId && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const saved = upsertCliente({
+                          nombre: clienteRefPreventa.trim(),
+                          tipoId: '01',
+                          numeroId: '',
+                          correo: '',
+                          actividadEconomica: '477201',
+                          listaPrecioPreferida: listaPrecio,
+                        });
+                        if (saved) setSelectedClienteId(saved.id);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-2 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100 whitespace-nowrap"
+                      title="Guardar este cliente para futuras ventas"
+                    >
+                      <UserPlus className="h-3.5 w-3.5" /> Guardar
+                    </button>
+                  )}
+                </div>
               )}
 
               {/* Cart Items */}
@@ -707,6 +839,98 @@ export default function PosTerminalModule() {
       )}
 
       <TicketPreviewModal doc={previewDoc} emisor={data.emisor} onClose={() => setPreviewDoc(null)} />
+
+      {/* Modal para Configurar / Renombrar Listas de Precios */}
+      {editListsModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">Configurar Listas de Precios</h3>
+                <p className="text-xs text-slate-500">
+                  Personaliza los nombres de tus 3 listas o edita los precios de cada producto.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditListsModalOpen(false)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              {listsDraft.map((item, idx) => (
+                <div key={item.id} className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
+                  <div className="text-[10px] font-bold uppercase text-slate-400">Lista #{idx + 1} ({item.id})</div>
+                  <input
+                    type="text"
+                    value={item.nombre}
+                    onChange={(e) =>
+                      setListsDraft((prev) =>
+                        prev.map((l, i) => (i === idx ? { ...l, nombre: e.target.value } : l))
+                      )
+                    }
+                    placeholder="Nombre de la lista"
+                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-900"
+                  />
+                  <input
+                    type="text"
+                    value={item.descripcion || ''}
+                    onChange={(e) =>
+                      setListsDraft((prev) =>
+                        prev.map((l, i) => (i === idx ? { ...l, descripcion: e.target.value } : l))
+                      )
+                    }
+                    placeholder="Descripción breve (opcional)"
+                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] text-slate-600"
+                  />
+                </div>
+              ))}
+            </div>
+
+            <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3 flex items-center justify-between gap-2">
+              <div className="text-[11px] text-emerald-900">
+                <strong>¿Quieres cambiar los montos (₡) por producto?</strong>
+                <div className="text-emerald-700">Hazlo en Costos &amp; Precios o en Catálogo &amp; Excel.</div>
+              </div>
+              {onNavigate && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditListsModalOpen(false);
+                    onNavigate('costos');
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-700 whitespace-nowrap"
+                >
+                  Ir a Precios <ArrowUpRight className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setEditListsModalOpen(false)}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  updateListasPrecios(listsDraft);
+                  setEditListsModalOpen(false);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800"
+              >
+                <Save className="h-3.5 w-3.5" /> Guardar Nombres
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

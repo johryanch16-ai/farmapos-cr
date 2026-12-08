@@ -161,7 +161,9 @@ export default function CostPricingMonitorModule() {
                 <th className="px-3 py-3 font-bold text-right">Costo Anterior / Actual</th>
                 <th className="px-3 py-3 font-bold text-center">Tendencia</th>
                 <th className="px-3 py-3 font-bold text-right">Competencia</th>
-                <th className="px-3 py-3 font-bold text-right">Detalle / May. / Esp.</th>
+                <th className="px-3 py-3 font-bold text-right">
+                  {data.listasPrecios?.[0]?.nombre || 'Detalle'} / {data.listasPrecios?.[1]?.nombre || 'May.'} / {data.listasPrecios?.[2]?.nombre || 'Esp.'}
+                </th>
                 <th className="px-3 py-3 font-bold text-center">Margen Real</th>
                 <th className="px-3 py-3 font-bold text-center">Desc. Máx / Mín %</th>
                 <th className="px-3 py-3 font-bold text-right">Acciones</th>

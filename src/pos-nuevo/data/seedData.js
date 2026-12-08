@@ -1,5 +1,34 @@
 import { buildClave50, buildConsecutivo20 } from '../services/haciendaV44Service';
 
+export const DEFAULT_LISTAS_PRECIOS = [
+  { id: 'detalle', nombre: 'Detalle', descripcion: 'Precio público general en mostrador' },
+  { id: 'mayorista', nombre: 'Mayorista', descripcion: 'Precio por volumen / clínicas' },
+  { id: 'especial', nombre: 'Especial', descripcion: 'Convenios, aseguradoras o clientes VIP' },
+];
+
+export const DEFAULT_CLIENTES = [
+  {
+    id: 'CLI-001',
+    tipoId: '02',
+    numeroId: '3101543210',
+    nombre: 'CLÍNICA DENTAL ESCAZÚ S.A.',
+    correo: 'compras@clinicadentalescazu.cr',
+    actividadEconomica: '862001',
+    telefono: '2289-4410',
+    listaPrecioPreferida: 'mayorista',
+  },
+  {
+    id: 'CLI-002',
+    tipoId: '01',
+    numeroId: '114560892',
+    nombre: 'MARÍA FERNANDA SOLÍS MORA',
+    correo: 'mfernanda.solis@gmail.com',
+    actividadEconomica: '477201',
+    telefono: '8845-2219',
+    listaPrecioPreferida: 'especial',
+  },
+];
+
 export const DEFAULT_EMISOR_CONFIG = {
   razonSocial: 'FARMACIA VIDA SALUDABLE S.A.',
   tipoId: '02',
@@ -431,6 +460,8 @@ export function createSeedState() {
 
   return {
     productos: createSeedProducts(),
+    clientes: structuredClone(DEFAULT_CLIENTES),
+    listasPrecios: structuredClone(DEFAULT_LISTAS_PRECIOS),
     ventas,
     preventas,
     cierresCaja: [],
@@ -476,6 +507,10 @@ export function createZeroedState(currentState) {
 
   return {
     productos: zeroedProducts,
+    clientes: [],
+    listasPrecios: currentState?.listasPrecios
+      ? structuredClone(currentState.listasPrecios)
+      : structuredClone(DEFAULT_LISTAS_PRECIOS),
     ventas: [],
     preventas: [],
     cierresCaja: [],
