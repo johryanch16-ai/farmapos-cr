@@ -34,6 +34,10 @@ function loadPersistedState() {
     }
     return {
       ...parsed,
+      productos: parsed.productos.map((p) => ({
+        ...p,
+        alertaStockMinimo: p.alertaStockMinimo !== undefined ? Number(p.alertaStockMinimo) : 15,
+      })),
       clientes: Array.isArray(parsed.clientes) ? parsed.clientes : structuredClone(DEFAULT_CLIENTES),
       listasPrecios: Array.isArray(parsed.listasPrecios)
         ? parsed.listasPrecios
@@ -157,6 +161,12 @@ export function PosNuevoProvider({ children }) {
             margenMinimoPct: Number(item.margenMinimoPct) || prev.emisor.margenMinimoGlobalPct || 18,
             stockSucursal: Number(item.stockSucursal) || 0,
             stockBodega: Number(item.stockBodega) || 0,
+            alertaStockMinimo:
+              item.alertaStockMinimo !== undefined && item.alertaStockMinimo !== ''
+                ? Math.max(0, Number(item.alertaStockMinimo) || 0)
+                : existingIdx >= 0
+                ? nextProducts[existingIdx].alertaStockMinimo ?? 15
+                : 15,
             ventas90Dias: Number(item.ventas90Dias) || 0,
             exoneracion: { activa: false, tipoDocumento: '04', numeroDocumento: '', institucion: '', fecha: '', porcentaje: 0 },
             historialCostos:
@@ -722,6 +732,21 @@ export function PosNuevoProvider({ children }) {
     [notify]
   );
 
+  // 14. Actualizar umbral de alerta de stock bajo por producto
+  const updateProductStockAlert = useCallback(
+    (productId, alertaStockMinimo) => {
+      const val = Math.max(0, Number(alertaStockMinimo) || 0);
+      setData((prev) => ({
+        ...prev,
+        productos: prev.productos.map((p) =>
+          p.id === productId ? { ...p, alertaStockMinimo: val } : p
+        ),
+      }));
+      notify(`Umbral de alerta actualizado a ≤ ${val} unidades.`, 'success');
+    },
+    [notify]
+  );
+
   const value = {
     data,
     isOfflineMode,
@@ -734,6 +759,7 @@ export function PosNuevoProvider({ children }) {
     importProductsBulk,
     upsertProduct,
     updateProductPricingAndCost,
+    updateProductStockAlert,
     createPreventa,
     updatePreventaStatus,
     emitirComprobante,

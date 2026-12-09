@@ -16,6 +16,7 @@ import {
   CheckCircle2,
   AlertTriangle,
   Info,
+  BellRing,
 } from 'lucide-react';
 import { PosNuevoProvider, usePosNuevo } from './store/PosNuevoContext';
 import PosTerminalModule from './components/PosTerminalModule';
@@ -25,11 +26,13 @@ import ReplenishmentModule from './components/ReplenishmentModule';
 import CatalogAndImporterModule from './components/CatalogAndImporterModule';
 import HaciendaMonitorModule from './components/HaciendaMonitorModule';
 import HaciendaConfigModule from './components/HaciendaConfigModule';
+import LowStockAlertsModule from './components/LowStockAlertsModule';
 
 const NAV_ITEMS = [
   { id: 'pos', label: 'Caja & Preventa', short: 'POS', icon: ShoppingCart },
   { id: 'cierre', label: 'Cierre de Caja', short: 'Cierre', icon: Calculator },
   { id: 'costos', label: 'Costos & Precios', short: 'Costos', icon: TrendingUp },
+  { id: 'alertas', label: 'Alertas Stock', short: 'Alertas', icon: BellRing },
   { id: 'reposicion', label: 'Pedidos Sugeridos', short: 'Pedidos', icon: BarChart3 },
   { id: 'catalogo', label: 'Catálogo & Excel', short: 'Catálogo', icon: Package },
   { id: 'hacienda', label: 'Monitor v4.4', short: 'Hacienda', icon: FileCheck2 },
@@ -53,6 +56,9 @@ function PosNuevoShell() {
 
   const pendingPreventas = data.preventas.filter((p) => p.estado === 'pendiente').length;
   const pendingCompras = data.comprasRecibidas.filter((c) => c.estadoReceptor === 'pendiente').length;
+  const lowStockCount = data.productos.filter(
+    (p) => Number(p.stockSucursal || 0) <= Number(p.alertaStockMinimo ?? 15)
+  ).length;
 
   return (
     <div className="min-h-screen pb-24 lg:pb-10 text-slate-900">
@@ -143,6 +149,8 @@ function PosNuevoShell() {
               const badge =
                 item.id === 'pos' && pendingPreventas > 0
                   ? pendingPreventas
+                  : item.id === 'alertas' && lowStockCount > 0
+                  ? lowStockCount
                   : item.id === 'hacienda' && pendingCompras > 0
                   ? pendingCompras
                   : 0;
@@ -161,7 +169,11 @@ function PosNuevoShell() {
                   {badge > 0 && (
                     <span
                       className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
-                        isActive ? 'bg-white/25 text-white' : 'bg-indigo-100 text-indigo-700'
+                        isActive
+                          ? 'bg-white/25 text-white'
+                          : item.id === 'alertas'
+                          ? 'bg-amber-100 text-amber-800'
+                          : 'bg-indigo-100 text-indigo-700'
                       }`}
                     >
                       {badge}
@@ -179,6 +191,7 @@ function PosNuevoShell() {
         {activeTab === 'pos' && <PosTerminalModule onNavigate={setActiveTab} />}
         {activeTab === 'cierre' && <CashCloseModule />}
         {activeTab === 'costos' && <CostPricingMonitorModule />}
+        {activeTab === 'alertas' && <LowStockAlertsModule onNavigate={setActiveTab} />}
         {activeTab === 'reposicion' && <ReplenishmentModule />}
         {activeTab === 'catalogo' && <CatalogAndImporterModule />}
         {activeTab === 'hacienda' && <HaciendaMonitorModule />}

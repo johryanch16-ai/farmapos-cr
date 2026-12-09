@@ -80,6 +80,7 @@ export function createSeedProducts() {
       margenMinimoPct: 20,
       stockSucursal: 18,
       stockBodega: 12,
+      alertaStockMinimo: 25,
       ventas90Dias: 420,
       exoneracion: { activa: false, tipoDocumento: '04', numeroDocumento: '', institucion: '', fecha: '', porcentaje: 0 },
       historialCostos: [
@@ -106,6 +107,7 @@ export function createSeedProducts() {
       margenMinimoPct: 20,
       stockSucursal: 10,
       stockBodega: 8,
+      alertaStockMinimo: 20,
       ventas90Dias: 310,
       exoneracion: { activa: false, tipoDocumento: '04', numeroDocumento: '', institucion: '', fecha: '', porcentaje: 0 },
       historialCostos: [
@@ -131,6 +133,7 @@ export function createSeedProducts() {
       margenMinimoPct: 22,
       stockSucursal: 6,
       stockBodega: 4,
+      alertaStockMinimo: 15,
       ventas90Dias: 270,
       exoneracion: { activa: false, tipoDocumento: '04', numeroDocumento: '', institucion: '', fecha: '', porcentaje: 0 },
       historialCostos: [
@@ -156,6 +159,7 @@ export function createSeedProducts() {
       margenMinimoPct: 18,
       stockSucursal: 24,
       stockBodega: 36,
+      alertaStockMinimo: 20,
       ventas90Dias: 240,
       exoneracion: { activa: false, tipoDocumento: '04', numeroDocumento: '', institucion: '', fecha: '', porcentaje: 0 },
       historialCostos: [{ fecha: '2026-11-01', costo: 4100, proveedor: 'CEFA Central Farmacéutica' }],
@@ -178,6 +182,7 @@ export function createSeedProducts() {
       margenMinimoPct: 20,
       stockSucursal: 8,
       stockBodega: 5,
+      alertaStockMinimo: 15,
       ventas90Dias: 195,
       exoneracion: { activa: false, tipoDocumento: '04', numeroDocumento: '', institucion: '', fecha: '', porcentaje: 0 },
       historialCostos: [{ fecha: '2026-11-12', costo: 2800, proveedor: 'Cofasa CR' }],
@@ -200,6 +205,7 @@ export function createSeedProducts() {
       margenMinimoPct: 25,
       stockSucursal: 5,
       stockBodega: 2,
+      alertaStockMinimo: 10,
       ventas90Dias: 90,
       exoneracion: { activa: false, tipoDocumento: '04', numeroDocumento: '', institucion: '', fecha: '', porcentaje: 0 },
       historialCostos: [
@@ -225,6 +231,7 @@ export function createSeedProducts() {
       margenMinimoPct: 22,
       stockSucursal: 32,
       stockBodega: 40,
+      alertaStockMinimo: 15,
       ventas90Dias: 135,
       exoneracion: { activa: false, tipoDocumento: '04', numeroDocumento: '', institucion: '', fecha: '', porcentaje: 0 },
       historialCostos: [
@@ -250,6 +257,7 @@ export function createSeedProducts() {
       margenMinimoPct: 18,
       stockSucursal: 14,
       stockBodega: 20,
+      alertaStockMinimo: 15,
       ventas90Dias: 75,
       exoneracion: { activa: false, tipoDocumento: '04', numeroDocumento: '', institucion: '', fecha: '', porcentaje: 0 },
       historialCostos: [{ fecha: '2026-11-05', costo: 1850, proveedor: 'Insumos Médicos CR' }],

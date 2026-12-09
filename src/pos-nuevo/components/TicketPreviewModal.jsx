@@ -148,6 +148,21 @@ export default function TicketPreviewModal({ doc, emisor, onClose }) {
           </div>
         </div>
 
+        {/* Micro-aviso interno de existencia baja (no se imprime en el ticket) */}
+        {(doc.items || []).some((it) => it.stockBajoTrasVenta) && (
+          <div className="border-t border-amber-200/80 bg-amber-50/70 px-5 py-2 text-[11px] text-amber-900 flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="font-bold text-amber-800">Nota interna de stock:</span>
+            {(doc.items || [])
+              .filter((it) => it.stockBajoTrasVenta)
+              .map((it, i) => (
+                <span key={i} className="text-amber-800/90">
+                  {it.descripcion.split(' ').slice(0, 3).join(' ')}:{' '}
+                  <strong className="font-mono">{it.stockRestante} u.</strong> restantes
+                </span>
+              ))}
+          </div>
+        )}
+
         {/* Footer Actions */}
         <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 bg-white px-5 py-3.5">
           <button

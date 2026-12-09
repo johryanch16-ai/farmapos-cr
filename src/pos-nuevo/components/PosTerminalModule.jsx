@@ -193,6 +193,10 @@ export default function PosTerminalModule({ onNavigate }) {
         const bajoMargen = prod.costoActual > 0 && precioNetoUnit > 0 && margenRealPct < margenMinimo;
 
         const natObj = NATURALEZA_DESCUENTO_V44.find((n) => n.code === entry.codigoDescuento);
+        const stockSucursalActual = Number(prod.stockSucursal) || 0;
+        const stockRestante = Math.max(0, stockSucursalActual - entry.cantidad);
+        const alertaStockMinimo = Number(prod.alertaStockMinimo ?? 15);
+        const stockBajoTrasVenta = stockRestante <= alertaStockMinimo;
 
         return {
           ...prod,
@@ -211,6 +215,10 @@ export default function PosTerminalModule({ onNavigate }) {
           margenRealPct,
           margenMinimo,
           bajoMargen,
+          stockSucursalActual,
+          stockRestante,
+          alertaStockMinimo,
+          stockBajoTrasVenta,
         };
       })
       .filter(Boolean);
@@ -483,8 +491,10 @@ export default function PosTerminalModule({ onNavigate }) {
                         </span>
                         <span
                           className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${
-                            prod.stockSucursal <= 5
+                            Number(prod.stockSucursal || 0) <= 0
                               ? 'border-rose-200 bg-rose-50 text-rose-700'
+                              : Number(prod.stockSucursal || 0) <= Number(prod.alertaStockMinimo ?? 15)
+                              ? 'border-amber-200 bg-amber-50 text-amber-800'
                               : 'border-emerald-200 bg-emerald-50 text-emerald-700'
                           }`}
                         >
@@ -704,8 +714,31 @@ export default function PosTerminalModule({ onNavigate }) {
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex-1 min-w-0">
                           <div className="truncate text-xs font-bold text-slate-900">{line.descripcion}</div>
-                          <div className="text-[11px] text-slate-500">
-                            {formatCRC(line.precioUnitario)} • IVA {line.tarifaIva}%
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500">
+                            <span>
+                              {formatCRC(line.precioUnitario)} • IVA {line.tarifaIva}%
+                            </span>
+                            <span
+                              className={`inline-flex items-center gap-1 text-[10px] font-medium ${
+                                line.stockRestante <= 0
+                                  ? 'text-rose-600'
+                                  : line.stockBajoTrasVenta
+                                  ? 'text-amber-700'
+                                  : 'text-slate-400'
+                              }`}
+                              title={`Existencia en sucursal: ${line.stockSucursalActual} u. | Aviso configurado: ≤ ${line.alertaStockMinimo} u.`}
+                            >
+                              <span
+                                className={`h-1.5 w-1.5 rounded-full ${
+                                  line.stockRestante <= 0
+                                    ? 'bg-rose-500'
+                                    : line.stockBajoTrasVenta
+                                    ? 'bg-amber-500'
+                                    : 'bg-slate-300'
+                                }`}
+                              />
+                              Quedan {line.stockSucursalActual} u. → tras venta: {line.stockRestante} u.
+                            </span>
                           </div>
                         </div>
                         <div className="text-right font-mono text-xs font-extrabold text-slate-900">

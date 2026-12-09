@@ -40,6 +40,7 @@ const EMPTY_FORM = {
   margenMinimoPct: 18,
   stockSucursal: 0,
   stockBodega: 0,
+  alertaStockMinimo: 15,
   ventas90Dias: 0,
   exoneracion: {
     activa: false,
@@ -73,6 +74,7 @@ export default function CatalogAndImporterModule() {
     precioMayorista: '',
     stockSucursal: '',
     stockBodega: '',
+    alertaStockMinimo: '',
     tarifaIva: '',
   });
 
@@ -102,6 +104,7 @@ export default function CatalogAndImporterModule() {
       costoActual: Number(editingForm.costoActual) || 0,
       stockSucursal: Number(editingForm.stockSucursal) || 0,
       stockBodega: Number(editingForm.stockBodega) || 0,
+      alertaStockMinimo: Math.max(0, Number(editingForm.alertaStockMinimo ?? 15) || 0),
       ventas90Dias: Number(editingForm.ventas90Dias) || 0,
       precios: {
         detalle: Number(editingForm.precios?.detalle) || 0,
@@ -146,6 +149,7 @@ export default function CatalogAndImporterModule() {
           precioMayorista: findCol(['mayorista', 'mayoreo']),
           stockSucursal: findCol(['existencia', 'stock', 'sucursal', 'cant']),
           stockBodega: findCol(['bodega', 'cedis']),
+          alertaStockMinimo: findCol(['minimo', 'alerta', 'reorden']),
           tarifaIva: findCol(['iva', 'impuesto']),
         });
         notify(`Archivo ${file.name} leído (${json.length} filas). Verifica el mapeo de columnas.`, 'info');
@@ -177,6 +181,7 @@ export default function CatalogAndImporterModule() {
         precioMayorista: mapping.precioMayorista ? Number(row[mapping.precioMayorista]) || 0 : 0,
         stockSucursal: mapping.stockSucursal ? Number(row[mapping.stockSucursal]) || 0 : 0,
         stockBodega: mapping.stockBodega ? Number(row[mapping.stockBodega]) || 0 : 0,
+        alertaStockMinimo: mapping.alertaStockMinimo ? Number(row[mapping.alertaStockMinimo]) || 15 : 15,
         tarifaIvaCodigo: tarifaCode,
         tarifaIva: Number.isFinite(ivaVal) && mapping.tarifaIva ? ivaVal : getTarifaRateByCode(tarifaCode),
       };
@@ -296,6 +301,7 @@ export default function CatalogAndImporterModule() {
                   { key: 'precioMayorista', label: 'Precio Mayorista' },
                   { key: 'stockSucursal', label: 'Stock Sucursal' },
                   { key: 'stockBodega', label: 'Stock Bodega' },
+                  { key: 'alertaStockMinimo', label: 'Aviso Stock Mínimo' },
                   { key: 'tarifaIva', label: 'Tarifa IVA (%)' },
                 ].map((field) => (
                   <div key={field.key}>
@@ -410,8 +416,19 @@ export default function CatalogAndImporterModule() {
                         <div className="text-[10px] text-slate-400">C: {formatCRC(p.costoActual)}</div>
                         <div className="font-bold text-slate-900">P: {formatCRC(p.precios?.detalle)}</div>
                       </td>
-                      <td className="px-3 py-3 text-right font-mono font-bold text-slate-800">
-                        {p.stockSucursal} + {p.stockBodega}
+                      <td className="px-3 py-3 text-right font-mono">
+                        <div className="font-bold text-slate-800">
+                          {p.stockSucursal} + {p.stockBodega}
+                        </div>
+                        <div
+                          className={`text-[10px] font-semibold ${
+                            Number(p.stockSucursal || 0) <= Number(p.alertaStockMinimo ?? 15)
+                              ? 'text-amber-700'
+                              : 'text-slate-400'
+                          }`}
+                        >
+                          Aviso ≤ {p.alertaStockMinimo ?? 15} u.
+                        </div>
                       </td>
                       <td className="px-3 py-3 text-center">
                         {p.exoneracion?.activa ? (
@@ -680,6 +697,46 @@ export default function CatalogAndImporterModule() {
                   onChange={(e) => setEditingForm({ ...editingForm, stockBodega: e.target.value })}
                   className="w-full rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs font-mono"
                 />
+              </div>
+            </div>
+
+            {/* Configuración de Aviso de Stock Bajo */}
+            <div className="rounded-xl border border-amber-200 bg-amber-50/40 p-3 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="text-xs font-bold text-amber-900">Alerta de Stock Bajo (Aviso por Artículo)</div>
+                <div className="text-[11px] text-amber-800/80">
+                  Define cuándo avisarte en el Centro de Alertas y en caja al facturar.
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-1.5 rounded-xl border border-amber-300 bg-white px-2.5 py-1">
+                  <span className="text-[11px] font-semibold text-slate-600">Avisar ≤</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={9999}
+                    value={editingForm.alertaStockMinimo ?? 15}
+                    onChange={(e) => setEditingForm({ ...editingForm, alertaStockMinimo: e.target.value })}
+                    className="w-16 text-center font-mono text-xs font-extrabold text-slate-900 border-0 focus:ring-0"
+                  />
+                  <span className="text-[11px] font-semibold text-slate-500">u.</span>
+                </div>
+                <div className="flex items-center gap-1">
+                  {[10, 15, 20, 30, 50].map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setEditingForm({ ...editingForm, alertaStockMinimo: preset })}
+                      className={`rounded-lg px-2 py-1 text-[11px] font-bold transition ${
+                        Number(editingForm.alertaStockMinimo ?? 15) === preset
+                          ? 'bg-amber-600 text-white shadow-sm'
+                          : 'border border-amber-200 bg-white text-amber-800 hover:bg-amber-100'
+                      }`}
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
 
