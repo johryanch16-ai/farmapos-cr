@@ -112,13 +112,38 @@ export function PosNuevoProvider({ children }) {
     ];
   }, []);
 
-  // 1. Reset all data to ZERO
-  const resetAllToZero = useCallback(async () => {
-    await clearOfflineQueue();
-    setOfflineQueue([]);
-    setData((prev) => createZeroedState(prev));
-    notify('Datos de prueba reiniciados en CERO (precios, costos, stock, consecutivos y ventas).', 'warning');
+  // 1. Reset all data to ZERO (optionally clearing demo products completely)
+  const resetAllToZero = useCallback(
+    async (clearCatalog = true) => {
+      await clearOfflineQueue();
+      setOfflineQueue([]);
+      setData((prev) => createZeroedState(prev, clearCatalog));
+      notify(
+        clearCatalog
+          ? 'Catálogo vaciado y datos reiniciados en CERO. Listo para ingresar productos manualmente.'
+          : 'Datos de prueba reiniciados en CERO (precios, costos, stock, consecutivos y ventas).',
+        'warning'
+      );
+    },
+    [notify]
+  );
+
+  // Clear only products catalog to start entering manually
+  const clearProductsCatalog = useCallback(() => {
+    setData((prev) => ({ ...prev, productos: [] }));
+    notify('Catálogo de productos eliminado. Ya puedes ingresar tus artículos manualmente.', 'warning');
   }, [notify]);
+
+  const deleteProduct = useCallback(
+    (productId) => {
+      setData((prev) => ({
+        ...prev,
+        productos: prev.productos.filter((p) => p.id !== productId),
+      }));
+      notify('Producto eliminado del catálogo.', 'info');
+    },
+    [notify]
+  );
 
   // Restore demo seed data
   const restoreDemoData = useCallback(async () => {
@@ -755,6 +780,8 @@ export function PosNuevoProvider({ children }) {
     toast,
     notify,
     resetAllToZero,
+    clearProductsCatalog,
+    deleteProduct,
     restoreDemoData,
     importProductsBulk,
     upsertProduct,

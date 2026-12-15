@@ -10,6 +10,7 @@ import {
   Download,
   Edit3,
   Shield,
+  Trash2,
 } from 'lucide-react';
 import { usePosNuevo } from '../store/PosNuevoContext';
 import {
@@ -54,10 +55,11 @@ const EMPTY_FORM = {
 };
 
 export default function CatalogAndImporterModule() {
-  const { data, upsertProduct, importProductsBulk, notify } = usePosNuevo();
+  const { data, upsertProduct, deleteProduct, clearProductsCatalog, importProductsBulk, notify } = usePosNuevo();
   const [subTab, setSubTab] = useState('catalogo'); // 'catalogo' | 'importador'
   const [editingForm, setEditingForm] = useState(null);
   const [cabysQuery, setCabysQuery] = useState('');
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
 
   // Excel/CSV Importer state
   const [rawRows, setRawRows] = useState([]);
@@ -251,12 +253,23 @@ export default function CatalogAndImporterModule() {
         </div>
 
         {subTab === 'catalogo' && (
-          <button
-            onClick={() => setEditingForm(structuredClone(EMPTY_FORM))}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700 shadow-sm"
-          >
-            <Plus className="h-4 w-4" /> Nuevo Producto v4.4
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {data.productos.length > 0 && (
+              <button
+                onClick={() => setConfirmClearOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700 hover:bg-rose-100"
+                title="Eliminar todos los productos de prueba para ingresar manualmente"
+              >
+                <Trash2 className="h-4 w-4" /> Vaciar Catálogo
+              </button>
+            )}
+            <button
+              onClick={() => setEditingForm(structuredClone(EMPTY_FORM))}
+              className="pn-btn-primary inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold"
+            >
+              <Plus className="h-4 w-4" /> Nuevo Producto v4.4
+            </button>
+          </div>
         )}
       </div>
 
@@ -387,7 +400,24 @@ export default function CatalogAndImporterModule() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {data.productos.map((p) => {
+                {data.productos.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="px-4 py-12 text-center">
+                      <Package className="mx-auto mb-2 h-10 w-10 text-slate-300" />
+                      <p className="text-sm font-bold text-slate-700">El catálogo de productos está vacío</p>
+                      <p className="mt-1 text-xs text-slate-500">
+                        Ya puedes empezar a ingresar tus productos manualmente o importarlos desde Excel.
+                      </p>
+                      <button
+                        onClick={() => setEditingForm(structuredClone(EMPTY_FORM))}
+                        className="pn-btn-primary mt-4 inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold"
+                      >
+                        <Plus className="h-4 w-4" /> Agregar Primer Producto Manualmente
+                      </button>
+                    </td>
+                  </tr>
+                ) : (
+                data.productos.map((p) => {
                   const cabysOk = String(p.cabys || '').length === 13;
                   return (
                     <tr key={p.id} className="hover:bg-slate-50/70">
@@ -439,19 +469,67 @@ export default function CatalogAndImporterModule() {
                           <span className="text-slate-400">—</span>
                         )}
                       </td>
-                      <td className="px-3 py-3 text-right">
-                        <button
-                          onClick={() => setEditingForm(structuredClone(p))}
-                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-100"
-                        >
-                          <Edit3 className="h-3.5 w-3.5" /> Editar
-                        </button>
+                      <td className="px-3 py-3 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            onClick={() => setEditingForm(structuredClone(p))}
+                            className="pn-btn-outline inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold"
+                          >
+                            <Edit3 className="h-3.5 w-3.5" /> Editar
+                          </button>
+                          <button
+                            onClick={() => deleteProduct(p.id)}
+                            className="rounded-lg border border-rose-200 bg-rose-50 p-1.5 text-rose-600 hover:bg-rose-100"
+                            title="Eliminar producto"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
-                })}
+                }))}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de confirmación: Vaciar Catálogo */}
+      {confirmClearOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-100 text-rose-600">
+                <Trash2 className="h-5 w-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">¿Eliminar todos los productos del catálogo?</h3>
+                <p className="mt-1 text-xs text-slate-600 leading-relaxed">
+                  Se borrarán los <strong>{data.productos.length} productos</strong> actuales del Sandbox para que
+                  puedas empezar a ingresar tus artículos manualmente desde cero. (Tu POS de producción no se toca).
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmClearOpen(false)}
+                className="pn-btn-outline rounded-xl px-4 py-2 text-xs font-bold"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  clearProductsCatalog();
+                  setConfirmClearOpen(false);
+                }}
+                className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white hover:bg-rose-700"
+              >
+                Sí, Vaciar Catálogo
+              </button>
+            </div>
           </div>
         </div>
       )}

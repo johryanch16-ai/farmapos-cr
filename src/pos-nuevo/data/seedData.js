@@ -488,18 +488,20 @@ export function createSeedState() {
  * Herramienta administrativa: Reiniciar Datos de Prueba (Todo en Cero)
  * Deja en cero precios, costos, inventarios, consecutivos y estados de compra/venta.
  */
-export function createZeroedState(currentState) {
-  const zeroedProducts = (currentState?.productos || []).map((p) => ({
-    ...p,
-    costoAnterior: 0,
-    costoActual: 0,
-    precioCompetencia: 0,
-    precios: { detalle: 0, mayorista: 0, especial: 0 },
-    stockSucursal: 0,
-    stockBodega: 0,
-    ventas90Dias: 0,
-    historialCostos: [],
-  }));
+export function createZeroedState(currentState, clearCatalog = true) {
+  const zeroedProducts = clearCatalog
+    ? []
+    : (currentState?.productos || []).map((p) => ({
+        ...p,
+        costoAnterior: 0,
+        costoActual: 0,
+        precioCompetencia: 0,
+        precios: { detalle: 0, mayorista: 0, especial: 0 },
+        stockSucursal: 0,
+        stockBodega: 0,
+        ventas90Dias: 0,
+        historialCostos: [],
+      }));
 
   const baseEmisor = currentState?.emisor ? structuredClone(currentState.emisor) : structuredClone(DEFAULT_EMISOR_CONFIG);
   baseEmisor.consecutivos = {

@@ -53,6 +53,7 @@ function PosNuevoShell() {
 
   const [activeTab, setActiveTab] = useState('pos');
   const [confirmZeroOpen, setConfirmZeroOpen] = useState(false);
+  const [clearCatalogOnReset, setClearCatalogOnReset] = useState(true);
 
   const pendingPreventas = data.preventas.filter((p) => p.estado === 'pendiente').length;
   const pendingCompras = data.comprasRecibidas.filter((c) => c.estadoReceptor === 'pendiente').length;
@@ -233,12 +234,21 @@ function PosNuevoShell() {
                   ¿Reiniciar Datos de Prueba (Todo en Cero)?
                 </h3>
                 <p className="mt-1 text-xs text-slate-600 leading-relaxed">
-                  Esta acción dejará en <strong>0</strong> los precios, costos, existencias (Sucursal y Bodega),
-                  consecutivos v4.4, preventas, ventas, cierres y compras <strong>solo dentro del Sandbox</strong>. Tu
-                  POS actual de producción no se verá afectado.
+                  Esta acción dejará en <strong>0</strong> los precios, costos, existencias, consecutivos v4.4,
+                  preventas, ventas, cierres y compras <strong>solo dentro del Sandbox</strong>. Tu POS actual de
+                  producción no se verá afectado.
                 </p>
               </div>
             </div>
+            <label className="flex items-start gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs font-semibold text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={clearCatalogOnReset}
+                onChange={(e) => setClearCatalogOnReset(e.target.checked)}
+                className="mt-0.5"
+              />
+              <span>Eliminar también todos los productos de prueba (dejar el catálogo vacío para ingresar manualmente)</span>
+            </label>
             <div className="flex justify-end gap-2">
               <button
                 onClick={() => setConfirmZeroOpen(false)}
@@ -248,7 +258,7 @@ function PosNuevoShell() {
               </button>
               <button
                 onClick={async () => {
-                  await resetAllToZero();
+                  await resetAllToZero(clearCatalogOnReset);
                   setConfirmZeroOpen(false);
                 }}
                 className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white hover:bg-rose-700"
