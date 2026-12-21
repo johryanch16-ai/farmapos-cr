@@ -21,6 +21,7 @@ import {
 import { getTarifaRateByCode } from '../data/haciendaConstants';
 
 const STORAGE_KEY = 'pos_nuevo_sandbox_v44_state';
+const BACKUP_PRODUCTS_KEY = 'pos_nuevo_sandbox_v44_productos_backup';
 
 const PosNuevoContext = createContext(null);
 
@@ -53,6 +54,13 @@ export function PosNuevoProvider({ children }) {
   const [isOfflineMode, setIsOfflineMode] = useState(() => !navigator.onLine);
   const [offlineQueue, setOfflineQueue] = useState([]);
   const [toast, setToast] = useState(null);
+  const [hasProductsBackup, setHasProductsBackup] = useState(() => {
+    try {
+      return Boolean(localStorage.getItem(BACKUP_PRODUCTS_KEY));
+    } catch {
+      return false;
+    }
+  });
 
   const notify = useCallback((message, type = 'success') => {
     setToast({ id: Date.now(), message, type });
@@ -144,6 +152,92 @@ export function PosNuevoProvider({ children }) {
     },
     [notify]
   );
+
+  // Limpiar datos operativos de productos conservando únicamente id y descripcion (+ Backup automático JSON y localStorage)
+  const resetProductsKeepNamesOnlyWithBackup = useCallback(() => {
+    setData((prev) => {
+      const snapshot = {
+        createdAt: new Date().toISOString(),
+        totalProductos: prev.productos.length,
+        productos: prev.productos,
+      };
+      try {
+        localStorage.setItem(BACKUP_PRODUCTS_KEY, JSON.stringify(snapshot));
+        setHasProductsBackup(true);
+      } catch (err) {
+        console.warn('No se pudo guardar backup en localStorage:', err);
+      }
+
+      // Descargar copia de respaldo JSON automáticamente
+      try {
+        const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 16);
+        const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `backup_productos_pos_nuevo_${stamp}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      } catch (err) {
+        console.warn('No se pudo descargar archivo de backup:', err);
+      }
+
+      const cleanedProducts = prev.productos.map((p) => ({
+        id: p.id,
+        descripcion: p.descripcion,
+        codigo: '',
+        categoria: '',
+        cabys: '',
+        unidad: '',
+        impuestoCodigo: '',
+        tarifaIvaCodigo: '',
+        tarifaIva: 0,
+        costoAnterior: 0,
+        costoActual: 0,
+        precioCompetencia: 0,
+        precios: { detalle: 0, mayorista: 0, especial: 0 },
+        descuentoMaxAutorizado: 0,
+        margenMinimoPct: 0,
+        stockSucursal: 0,
+        stockBodega: 0,
+        alertaStockMinimo: 0,
+        ventas90Dias: 0,
+        exoneracion: {
+          activa: false,
+          tipoDocumento: '',
+          numeroDocumento: '',
+          institucion: '',
+          fecha: '',
+          porcentaje: 0,
+        },
+        historialCostos: [],
+      }));
+
+      return { ...prev, productos: cleanedProducts };
+    });
+
+    notify('Backup descargado y guardado. Productos limpiados conservando únicamente ID y Nombre.', 'warning');
+  }, [notify]);
+
+  // Restaurar catálogo desde el último respaldo local
+  const restoreProductsBackup = useCallback(() => {
+    try {
+      const raw = localStorage.getItem(BACKUP_PRODUCTS_KEY);
+      if (!raw) {
+        notify('No se encontró un respaldo guardado.', 'warning');
+        return;
+      }
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed?.productos)) {
+        setData((prev) => ({ ...prev, productos: parsed.productos }));
+        notify(`Backup restaurado (${parsed.productos.length} productos recuperados).`, 'success');
+      }
+    } catch {
+      notify('Error al leer el respaldo guardado.', 'error');
+    }
+  }, [notify]);
 
   // Restore demo seed data
   const restoreDemoData = useCallback(async () => {
@@ -782,6 +876,9 @@ export function PosNuevoProvider({ children }) {
     resetAllToZero,
     clearProductsCatalog,
     deleteProduct,
+    resetProductsKeepNamesOnlyWithBackup,
+    restoreProductsBackup,
+    hasProductsBackup,
     restoreDemoData,
     importProductsBulk,
     upsertProduct,

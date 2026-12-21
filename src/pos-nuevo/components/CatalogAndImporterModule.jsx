@@ -11,6 +11,8 @@ import {
   Edit3,
   Shield,
   Trash2,
+  Eraser,
+  History,
 } from 'lucide-react';
 import { usePosNuevo } from '../store/PosNuevoContext';
 import {
@@ -55,11 +57,22 @@ const EMPTY_FORM = {
 };
 
 export default function CatalogAndImporterModule() {
-  const { data, upsertProduct, deleteProduct, clearProductsCatalog, importProductsBulk, notify } = usePosNuevo();
+  const {
+    data,
+    upsertProduct,
+    deleteProduct,
+    clearProductsCatalog,
+    resetProductsKeepNamesOnlyWithBackup,
+    restoreProductsBackup,
+    hasProductsBackup,
+    importProductsBulk,
+    notify,
+  } = usePosNuevo();
   const [subTab, setSubTab] = useState('catalogo'); // 'catalogo' | 'importador'
   const [editingForm, setEditingForm] = useState(null);
   const [cabysQuery, setCabysQuery] = useState('');
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  const [confirmKeepNamesOpen, setConfirmKeepNamesOpen] = useState(false);
 
   // Excel/CSV Importer state
   const [rawRows, setRawRows] = useState([]);
@@ -254,14 +267,32 @@ export default function CatalogAndImporterModule() {
 
         {subTab === 'catalogo' && (
           <div className="flex flex-wrap items-center gap-2">
-            {data.productos.length > 0 && (
+            {hasProductsBackup && (
               <button
-                onClick={() => setConfirmClearOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700 hover:bg-rose-100"
-                title="Eliminar todos los productos de prueba para ingresar manualmente"
+                onClick={restoreProductsBackup}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-100"
+                title="Restaurar el último respaldo guardado de productos"
               >
-                <Trash2 className="h-4 w-4" /> Vaciar Catálogo
+                <History className="h-4 w-4" /> Restaurar Backup
               </button>
+            )}
+            {data.productos.length > 0 && (
+              <>
+                <button
+                  onClick={() => setConfirmKeepNamesOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800 hover:bg-amber-100"
+                  title="Crea backup automático y limpia precios, stock y códigos dejando solo ID y Nombre"
+                >
+                  <Eraser className="h-4 w-4" /> Limpiar Datos (Solo Nombre + Backup)
+                </button>
+                <button
+                  onClick={() => setConfirmClearOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700 hover:bg-rose-100"
+                  title="Eliminar todos los productos de prueba para ingresar manualmente"
+                >
+                  <Trash2 className="h-4 w-4" /> Vaciar Catálogo
+                </button>
+              </>
             )}
             <button
               onClick={() => setEditingForm(structuredClone(EMPTY_FORM))}
@@ -491,6 +522,49 @@ export default function CatalogAndImporterModule() {
                 }))}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de confirmación: Limpiar Datos Operativos (Solo Nombre + Backup) */}
+      {confirmKeepNamesOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
+                <Eraser className="h-5 w-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">
+                  ¿Limpiar datos operativos conservando solo ID y Nombre?
+                </h3>
+                <p className="mt-1 text-xs text-slate-600 leading-relaxed">
+                  Antes de aplicar el cambio, se <strong>descargará un archivo JSON de respaldo</strong> y se guardará
+                  una copia local para restaurar con un clic. Se mantendrán los{' '}
+                  <strong>{data.productos.length} productos</strong> con su <strong>ID y Nombre</strong>, y se pondrán
+                  en <code>0</code> / vacíos los precios, costos, stock, impuestos, CAByS y categorías.
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmKeepNamesOpen(false)}
+                className="pn-btn-outline rounded-xl px-4 py-2 text-xs font-bold"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  resetProductsKeepNamesOnlyWithBackup();
+                  setConfirmKeepNamesOpen(false);
+                }}
+                className="rounded-xl bg-amber-600 px-4 py-2 text-xs font-bold text-white hover:bg-amber-700"
+              >
+                Crear Backup y Limpiar
+              </button>
+            </div>
           </div>
         </div>
       )}

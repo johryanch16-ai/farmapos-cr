@@ -220,8 +220,10 @@ function fuzzySearch(query) {
   if (!cleanQ) return state.productos;
 
   return state.productos.filter(p => {
-    const matchName = p.nombre_comercial.toLowerCase().includes(cleanQ);
-    const matchMol = p.principio_activo.toLowerCase().includes(cleanQ);
+    const nombre = (p.nombre_comercial || '').toLowerCase();
+    const mol = (p.principio_activo || '').toLowerCase();
+    const matchName = nombre.includes(cleanQ);
+    const matchMol = mol.includes(cleanQ);
     const matchBarra = (p.codigo_barras || '').includes(cleanQ);
     const matchCabys = (p.codigo_cabys || '').includes(cleanQ);
     const matchLab = (p.laboratorio || '').toLowerCase().includes(cleanQ);
@@ -229,8 +231,8 @@ function fuzzySearch(query) {
 
     const words = cleanQ.split(' ');
     const matchWords = words.every(w =>
-      p.nombre_comercial.toLowerCase().includes(w) ||
-      p.principio_activo.toLowerCase().includes(w)
+      nombre.includes(w) ||
+      mol.includes(w)
     );
 
     return matchName || matchMol || matchBarra || matchCabys || matchLab || matchSku || matchWords;
@@ -246,22 +248,28 @@ function renderProducts(productsToRender) {
 
   let filtered = productsToRender;
   if (state.activeFilter === 'ANALGESICOS') {
-    filtered = filtered.filter(p =>
-      p.principio_activo.toLowerCase().includes('ibuprofeno') ||
-      p.principio_activo.toLowerCase().includes('paracetamol') ||
-      p.principio_activo.toLowerCase().includes('dexketoprofeno') ||
-      p.principio_activo.toLowerCase().includes('diclofenaco') ||
-      p.codigo_cabys.startsWith('3526003')
-    );
+    filtered = filtered.filter(p => {
+      const mol = (p.principio_activo || '').toLowerCase();
+      return (
+        mol.includes('ibuprofeno') ||
+        mol.includes('paracetamol') ||
+        mol.includes('dexketoprofeno') ||
+        mol.includes('diclofenaco') ||
+        (p.codigo_cabys || '').startsWith('3526003')
+      );
+    });
   } else if (state.activeFilter === 'ANTIBIOTICOS') {
-    filtered = filtered.filter(p =>
-      p.principio_activo.toLowerCase().includes('amoxicilina') ||
-      p.principio_activo.toLowerCase().includes('azitromicina') ||
-      p.principio_activo.toLowerCase().includes('cefalexina') ||
-      p.codigo_cabys.startsWith('3526001')
-    );
+    filtered = filtered.filter(p => {
+      const mol = (p.principio_activo || '').toLowerCase();
+      return (
+        mol.includes('amoxicilina') ||
+        mol.includes('azitromicina') ||
+        mol.includes('cefalexina') ||
+        (p.codigo_cabys || '').startsWith('3526001')
+      );
+    });
   } else if (state.activeFilter === 'CONTROLADOS') {
-    filtered = filtered.filter(p => p.categoria_control.includes('PSICOTROPICO') || p.requiere_receta);
+    filtered = filtered.filter(p => (p.categoria_control || '').includes('PSICOTROPICO') || p.requiere_receta);
   } else if (state.activeFilter === 'DERMO') {
     filtered = filtered.filter(p => Number(p.tarifa_iva) === 13);
   } else if (state.activeFilter === 'BAJO_STOCK') {
@@ -2138,6 +2146,106 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Herramientas rápidas del Ticket POS
   document.getElementById('btn-hold-ticket')?.addEventListener('click', holdCurrentTicket);
+
+  // Backup + Limpieza de datos operativos (conservar solo ID y Nombre) en POS Principal + Supabase
+  const LEGACY_BACKUP_KEY = 'farmapos_cr_productos_backup_v44';
+  const refreshLegacyBackupBtn = () => {
+    const btnRestore = document.getElementById('btn-restore-prods-backup');
+    if (btnRestore) {
+      btnRestore.style.display = localStorage.getItem(LEGACY_BACKUP_KEY) ? 'inline-flex' : 'none';
+    }
+  };
+  refreshLegacyBackupBtn();
+
+  document.getElementById('btn-reset-prods-keep-names')?.addEventListener('click', async () => {
+    const ok = window.confirm(
+      `¿Deseas crear un BACKUP automático y limpiar los datos operativos de los ${state.productos.length} productos?\n\n` +
+      `• SE CONSERVA: ID interno y Nombre comercial.\n` +
+      `• SE REINICIA: Existencias/lotes (0), precios y costos (0), impuestos (0), códigos, proveedor y datos editables.\n` +
+      `• Se descargará un archivo JSON de respaldo y se guardará copia para restaurar.`
+    );
+    if (!ok) return;
+
+    // 1. Guardar respaldo en localStorage + descargar archivo JSON
+    const snapshot = {
+      createdAt: new Date().toISOString(),
+      totalProductos: state.productos.length,
+      productos: structuredClone(state.productos)
+    };
+    try {
+      localStorage.setItem(LEGACY_BACKUP_KEY, JSON.stringify(snapshot));
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 16);
+      const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `backup_productos_pos_principal_${stamp}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      console.warn('Error creando backup JSON:', err);
+    }
+
+    // 2. Actualizar productos conservando únicamente id y nombre_comercial (sin DELETE)
+    state.productos = state.productos.map(p => ({
+      id: p.id,
+      nombre_comercial: p.nombre_comercial,
+      codigo_barras: '',
+      codigo_interno: '',
+      principio_activo: '',
+      concentracion: '',
+      forma_farmaceutica: '',
+      unidad_medida: '',
+      unidades_por_caja: 0,
+      registro_sanitario: '',
+      laboratorio: '',
+      proveedor_id: null,
+      proveedor_nombre: '',
+      codigo_cabys: '',
+      categoria_control: '',
+      ubicacion_anaquel: '',
+      requiere_receta: false,
+      tarifa_iva: 0,
+      codigo_tarifa_iva: '',
+      es_medicamento_oficial: false,
+      precio_costo: 0,
+      margen_utilidad: 0,
+      precio_venta: 0,
+      punto_reorden: 0,
+      stock_maximo: 0,
+      lotes: [],
+      sustitutos_ids: []
+    }));
+
+    saveToStorage(STORAGE_KEYS.PRODUCTOS, state.productos);
+    await dbService.resetProductosOperativos(state.productos);
+    refreshLegacyBackupBtn();
+    renderProducts(state.productos);
+    renderProveeduriaView();
+    alert('Backup descargado y guardado. Se limpiaron los datos operativos conservando únicamente ID y Nombre.');
+  });
+
+  document.getElementById('btn-restore-prods-backup')?.addEventListener('click', async () => {
+    const raw = localStorage.getItem(LEGACY_BACKUP_KEY);
+    if (!raw) return;
+    const ok = window.confirm('¿Deseas restaurar los productos desde el último respaldo guardado?');
+    if (!ok) return;
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed?.productos)) {
+        state.productos = parsed.productos;
+        saveToStorage(STORAGE_KEYS.PRODUCTOS, state.productos);
+        await dbService.upsertProductosBatch(state.productos);
+        renderProducts(state.productos);
+        renderProveeduriaView();
+        alert(`Respaldo restaurado correctamente (${state.productos.length} productos).`);
+      }
+    } catch (err) {
+      alert('No se pudo restaurar el respaldo: ' + err.message);
+    }
+  });
   document.getElementById('btn-clear-cart')?.addEventListener('click', () => {
     if (state.cart.length > 0 && confirm('¿Vaciar todos los productos del ticket actual?')) {
       state.cart = [];

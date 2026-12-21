@@ -236,6 +236,59 @@ export const dbService = {
     }
   },
 
+  /**
+   * Reinicia datos operativos de productos en Supabase conservando solo id y nombre_comercial (sin DELETE).
+   */
+  async resetProductosOperativos(productosLimpiados) {
+    const client = getClient();
+    if (!client) return null;
+    try {
+      const { data, error } = await client.rpc('reset_datos_operativos_productos');
+      if (!error) return data;
+    } catch {
+      // Si la función RPC aún no se ha creado en SQL Editor, usar upsert seguro
+    }
+    try {
+      if (!Array.isArray(productosLimpiados) || productosLimpiados.length === 0) return null;
+      const payloads = productosLimpiados.map(prod => ({
+        id: prod.id,
+        nombre_comercial: prod.nombre_comercial,
+        codigo_barras: '',
+        codigo_interno: '',
+        principio_activo: '',
+        concentracion: '',
+        forma_farmaceutica: '',
+        unidad_medida: '',
+        unidades_por_caja: 0,
+        registro_sanitario: '',
+        laboratorio: '',
+        proveedor_id: null,
+        proveedor_nombre: '',
+        codigo_cabys: '',
+        categoria_control: '',
+        ubicacion_anaquel: '',
+        requiere_receta: false,
+        tarifa_iva: 0,
+        codigo_tarifa_iva: '',
+        es_medicamento_oficial: false,
+        precio_costo: 0,
+        margen_utilidad: 0,
+        precio_venta: 0,
+        punto_reorden: 0,
+        stock_maximo: 0,
+        lotes: [],
+        sustitutos_ids: [],
+        updated_at: new Date().toISOString()
+      }));
+      const { data, error } = await client.from('productos').upsert(payloads);
+      if (error) throw error;
+      return data;
+    } catch (err) {
+      console.warn('Supabase resetProductosOperativos error:', err);
+      return null;
+    }
+  },
+
   // ----------------- CLIENTES -----------------
   async getClientes() {
     const client = getClient();
