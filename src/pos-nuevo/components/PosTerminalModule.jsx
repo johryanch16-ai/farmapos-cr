@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { usePosNuevo } from '../store/PosNuevoContext';
 import {
+  ACTIVIDADES_ECONOMICAS_COMUNES,
   formatCRC,
   MEDIOS_PAGO_V44,
   NATURALEZA_DESCUENTO_V44,
@@ -65,30 +66,34 @@ export default function PosTerminalModule({ onNavigate }) {
   const clientesGuardados = data.clientes || [];
 
   // Receptor data (required when tipoDocumento === '01' Factura Electrónica)
+  const [receptorRegistradoHacienda, setReceptorRegistradoHacienda] = useState(false);
   const [receptor, setReceptor] = useState({
     tipoId: '01',
     numeroId: '',
     nombre: '',
     correo: '',
-    actividadEconomica: '477201',
+    actividadEconomica: '',
     telefono: '',
   });
 
   const handleSelectSavedCliente = (cliId) => {
     setSelectedClienteId(cliId);
     if (!cliId) {
-      setReceptor({ tipoId: '01', numeroId: '', nombre: '', correo: '', actividadEconomica: '477201', telefono: '' });
+      setReceptorRegistradoHacienda(false);
+      setReceptor({ tipoId: '01', numeroId: '', nombre: '', correo: '', actividadEconomica: '', telefono: '' });
       setClienteRefPreventa('');
       return;
     }
     const found = clientesGuardados.find((c) => c.id === cliId);
     if (found) {
+      const hasAct = Boolean(found.actividadEconomica && found.actividadEconomica !== '000000');
+      setReceptorRegistradoHacienda(hasAct);
       setReceptor({
         tipoId: found.tipoId || '01',
         numeroId: found.numeroId || '',
         nombre: found.nombre || '',
         correo: found.correo || '',
-        actividadEconomica: found.actividadEconomica || '477201',
+        actividadEconomica: hasAct ? found.actividadEconomica : '',
         telefono: found.telefono || '',
       });
       setClienteRefPreventa(found.nombre || '');
@@ -266,8 +271,12 @@ export default function PosTerminalModule({ onNavigate }) {
       return;
     }
     if (tipoDocumento === '01') {
-      if (!receptor.numeroId.trim() || !receptor.nombre.trim() || !receptor.correo.trim() || receptor.actividadEconomica.trim().length !== 6) {
-        notify('Para Factura Electrónica (01) se requiere Cédula, Nombre, Correo y Actividad Económica de 6 dígitos.', 'error');
+      if (!receptor.numeroId.trim() || !receptor.nombre.trim() || !receptor.correo.trim()) {
+        notify('Para Factura Electrónica (01) se requiere Cédula, Nombre y Correo electrónico.', 'error');
+        return;
+      }
+      if (receptorRegistradoHacienda && receptor.actividadEconomica.trim().length !== 6) {
+        notify('Si el cliente está registrado en Hacienda, el código de Actividad Económica debe tener 6 dígitos.', 'error');
         return;
       }
     }
@@ -642,25 +651,86 @@ export default function PosTerminalModule({ onNavigate }) {
                     onChange={(e) => setReceptor({ ...receptor, nombre: e.target.value })}
                     className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
                   />
-                  <div className="grid grid-cols-2 gap-2">
-                    <input
-                      type="email"
-                      placeholder="Correo electrónico *"
-                      value={receptor.correo}
-                      onChange={(e) => setReceptor({ ...receptor, correo: e.target.value })}
-                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
-                    />
-                    <input
-                      type="text"
-                      maxLength={6}
-                      placeholder="Act. Económica (6 díg.) *"
-                      value={receptor.actividadEconomica}
-                      onChange={(e) =>
-                        setReceptor({ ...receptor, actividadEconomica: e.target.value.replace(/\D/g, '').slice(0, 6) })
-                      }
-                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-mono"
-                    />
+                  <input
+                    type="email"
+                    placeholder="Correo electrónico *"
+                    value={receptor.correo}
+                    onChange={(e) => setReceptor({ ...receptor, correo: e.target.value })}
+                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                  />
+
+                  {/* Botón Toggle: ¿Registrado en Hacienda? */}
+                  <div className="flex items-center justify-between gap-2 rounded-lg border border-indigo-200/80 bg-white/90 px-2.5 py-2">
+                    <span className="text-[11px] font-bold text-slate-700">¿Registrado en Hacienda?</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = !receptorRegistradoHacienda;
+                        setReceptorRegistradoHacienda(next);
+                        setReceptor((prev) => ({
+                          ...prev,
+                          actividadEconomica: next ? (prev.actividadEconomica || '477201') : '',
+                        }));
+                      }}
+                      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-extrabold transition ${
+                        receptorRegistradoHacienda
+                          ? 'bg-emerald-600 text-white shadow-sm'
+                          : 'border border-slate-300 bg-slate-100 text-slate-600 hover:border-indigo-400'
+                      }`}
+                    >
+                      <span
+                        className={`h-2 w-2 rounded-full ${
+                          receptorRegistradoHacienda ? 'bg-emerald-200' : 'bg-slate-400'
+                        }`}
+                      />
+                      {receptorRegistradoHacienda ? 'Sí, registrado' : 'No registrado'}
+                    </button>
                   </div>
+
+                  {receptorRegistradoHacienda && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 rounded-lg border border-emerald-200 bg-emerald-50/60 p-2">
+                      <div>
+                        <label className="block text-[10px] font-bold text-emerald-900 mb-0.5">
+                          Código Act. Económica (6 díg.) *
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={6}
+                          placeholder="Ej: 477201"
+                          value={receptor.actividadEconomica}
+                          onChange={(e) =>
+                            setReceptor({ ...receptor, actividadEconomica: e.target.value.replace(/\D/g, '').slice(0, 6) })
+                          }
+                          className="w-full rounded-lg border border-emerald-300 bg-white px-2.5 py-1.5 text-xs font-mono"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold text-emerald-900 mb-0.5">
+                          Actividades Frecuentes (Hacienda)
+                        </label>
+                        <select
+                          value={
+                            ACTIVIDADES_ECONOMICAS_COMUNES.some((a) => a.code === receptor.actividadEconomica)
+                              ? receptor.actividadEconomica
+                              : ''
+                          }
+                          onChange={(e) => {
+                            if (e.target.value) {
+                              setReceptor({ ...receptor, actividadEconomica: e.target.value });
+                            }
+                          }}
+                          className="w-full rounded-lg border border-emerald-300 bg-white px-2 py-1.5 text-[11px]"
+                        >
+                          <option value="">-- Elegir frecuente --</option>
+                          {ACTIVIDADES_ECONOMICAS_COMUNES.map((a) => (
+                            <option key={a.code} value={a.code}>
+                              {a.code} - {a.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  )}
                   <p className="text-[10px] text-indigo-700">
                     Al facturar o pulsar &ldquo;Guardar cliente&rdquo;, sus datos y lista de precio quedan guardados para futuras ventas.
                   </p>

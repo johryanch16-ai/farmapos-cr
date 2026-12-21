@@ -977,6 +977,42 @@ function populateProvinciasCantonesDistritos(selectedProv = '1', selectedCanton 
   }
 }
 
+let cliRegistradoHacienda = false;
+
+function setClienteRegistradoHacienda(isRegistered, codigoActividad = '') {
+  cliRegistradoHacienda = Boolean(isRegistered);
+  const btn = document.getElementById('btn-toggle-cli-hacienda');
+  const label = document.getElementById('cli-hacienda-toggle-label');
+  const wrap = document.getElementById('cli-hacienda-actividad-wrap');
+  const inputCod = document.getElementById('cli-actividad-cod');
+  const presetSel = document.getElementById('cli-actividad-preset');
+
+  if (btn) {
+    btn.classList.toggle('active', cliRegistradoHacienda);
+    btn.setAttribute('aria-pressed', String(cliRegistradoHacienda));
+  }
+  if (label) {
+    label.textContent = cliRegistradoHacienda
+      ? '✓ Sí, registrado en Hacienda'
+      : 'No registrado en Hacienda';
+  }
+  if (wrap) {
+    wrap.style.display = cliRegistradoHacienda ? 'grid' : 'none';
+  }
+  if (inputCod) {
+    inputCod.required = cliRegistradoHacienda;
+    if (cliRegistradoHacienda) {
+      inputCod.value = codigoActividad || inputCod.value || '477201';
+      if (presetSel) {
+        const matchOpt = Array.from(presetSel.options).find(opt => opt.value.startsWith(inputCod.value + '|'));
+        if (matchOpt) presetSel.value = matchOpt.value;
+      }
+    } else {
+      inputCod.value = '';
+    }
+  }
+}
+
 function resetClientForm() {
   const form = document.getElementById('form-cliente-fe');
   if (!form) return;
@@ -984,7 +1020,7 @@ function resetClientForm() {
   document.getElementById('cli-edit-id').value = '';
   document.getElementById('cli-form-title').textContent = '👥 Registro de Cliente (Receptor Factura Electrónica CR)';
   document.getElementById('btn-submit-cli').innerHTML = '💾 REGISTRAR CLIENTE PARA FACTURACIÓN ELECTRÓNICA';
-  document.getElementById('cli-actividad-cod').value = '477201';
+  setClienteRegistradoHacienda(false);
   populateProvinciasCantonesDistritos('1', '02', 'San Rafael');
 }
 
@@ -1000,7 +1036,8 @@ function loadClientIntoForm(cliId) {
   document.getElementById('cli-identificacion').value = cli.identificacion || '';
   document.getElementById('cli-nombre').value = cli.nombre || '';
   document.getElementById('cli-nombre-comercial').value = cli.nombre_comercial || '';
-  document.getElementById('cli-actividad-cod').value = cli.actividad_economica || '477201';
+  const hasActividad = Boolean(cli.actividad_economica && cli.actividad_economica !== '000000');
+  setClienteRegistradoHacienda(hasActividad, cli.actividad_economica || '');
   document.getElementById('cli-email').value = cli.email || '';
   document.getElementById('cli-email-copia').value = cli.email_copia || '';
   document.getElementById('cli-telefono').value = cli.telefono || '';
@@ -1065,7 +1102,7 @@ function renderClientesView() {
         <div style="font-weight: 800; color: var(--text-primary); font-size: 13.5px;">${c.nombre}</div>
         ${c.nombre_comercial ? `<div style="font-size: 11.5px; color: var(--brand-cyan); font-weight: 600;">Comercial: ${c.nombre_comercial}</div>` : ''}
         <div style="font-size: 11px; color: var(--text-muted); font-family: var(--font-mono);">
-          CIIU Hacienda: ${c.actividad_economica || '477201'}
+          ${c.actividad_economica && c.actividad_economica !== '000000' ? `CIIU Hacienda: ${c.actividad_economica}` : 'Particular (No registrado en Hacienda)'}
         </div>
       </td>
       <td>
@@ -2541,6 +2578,13 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
+  document.getElementById('btn-toggle-cli-hacienda')?.addEventListener('click', () => {
+    setClienteRegistradoHacienda(!cliRegistradoHacienda);
+    if (cliRegistradoHacienda) {
+      document.getElementById('cli-actividad-cod')?.focus();
+    }
+  });
+
   document.getElementById('cli-actividad-preset')?.addEventListener('change', (e) => {
     const [cod] = (e.target.value || '').split('|');
     if (cod) document.getElementById('cli-actividad-cod').value = cod;
@@ -2585,7 +2629,9 @@ document.addEventListener('DOMContentLoaded', () => {
       identificacion: document.getElementById('cli-identificacion').value.trim(),
       nombre: document.getElementById('cli-nombre').value.trim(),
       nombre_comercial: document.getElementById('cli-nombre-comercial').value.trim(),
-      actividad_economica: document.getElementById('cli-actividad-cod').value.trim() || '477201',
+      actividad_economica: cliRegistradoHacienda
+        ? (document.getElementById('cli-actividad-cod').value.trim() || '477201')
+        : '',
       email: document.getElementById('cli-email').value.trim(),
       email_copia: document.getElementById('cli-email-copia').value.trim(),
       codigo_pais_tel: '506',

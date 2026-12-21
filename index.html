@@ -709,10 +709,22 @@
             </div>
           </div>
 
-          <div class="form-grid-2">
+          <!-- Toggle Profesional: ¿Registrado en Hacienda? -->
+          <div class="hacienda-toggle-card">
+            <div class="hacienda-toggle-info">
+              <div class="hacienda-toggle-title">🏛️ ¿El cliente está registrado en Hacienda?</div>
+              <div class="hacienda-toggle-sub">Actívalo solo si requiere Código de Actividad Económica (CIIU4) para acreditar gastos.</div>
+            </div>
+            <button type="button" id="btn-toggle-cli-hacienda" class="hacienda-toggle-btn" aria-pressed="false">
+              <span class="hacienda-toggle-dot"></span>
+              <span id="cli-hacienda-toggle-label">No registrado en Hacienda</span>
+            </button>
+          </div>
+
+          <div class="form-grid-2 hacienda-actividad-panel" id="cli-hacienda-actividad-wrap" style="display: none;">
             <div class="form-field">
               <label for="cli-actividad-cod">Código Actividad Económica Receptor (CIIU4) *</label>
-              <input type="text" id="cli-actividad-cod" required maxlength="6" placeholder="Ej. 477201 / 620101 / 862001" value="477201" class="font-mono">
+              <input type="text" id="cli-actividad-cod" maxlength="6" placeholder="Ej. 477201 / 620101 / 862001" value="" class="font-mono">
             </div>
             <div class="form-field">
               <label for="cli-actividad-preset">Actividades Económicas Frecuentes (Hacienda)</label>
