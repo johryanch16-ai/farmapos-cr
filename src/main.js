@@ -726,7 +726,7 @@ function loadProductIntoForm(prodId) {
   document.getElementById('prod-precio-venta').value = prod.precio_venta;
   updatePricePreviewFromCostOrMargin('venta');
 
-  const firstLote = (prod.lotes && prod.lotes[0]) || { numero_lote: 'L-2026-01', fecha_vencimiento: '2027-12-31', stock: 10 };
+  const firstLote = (prod.lotes && prod.lotes[0]) || { numero_lote: 'L-2026-01', fecha_vencimiento: '2027-12-31', stock: 0 };
   document.getElementById('prod-lote-num').value = firstLote.numero_lote;
   document.getElementById('prod-lote-vence').value = firstLote.fecha_vencimiento;
   document.getElementById('prod-stock-inicial').value = getStockTotalProducto(prod);
@@ -2193,6 +2193,53 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   };
   refreshLegacyBackupBtn();
+
+  document.getElementById('btn-reset-prods-precios-stock')?.addEventListener('click', async () => {
+    const ok = window.confirm(
+      `¿Deseas crear un BACKUP automático y dejar en 0 únicamente los PRECIOS y CANTIDADES (stock) de los ${state.productos.length} productos?\n\n` +
+      `• SE CONSERVA: ID, Nombre y todos los datos descriptivos.\n` +
+      `• SE PONE EN 0: Costo, Precio de Venta, Margen, Stock de lotes, Límite Mínimo y Máximo.`
+    );
+    if (!ok) return;
+
+    const snapshot = {
+      createdAt: new Date().toISOString(),
+      totalProductos: state.productos.length,
+      productos: structuredClone(state.productos)
+    };
+    try {
+      localStorage.setItem(LEGACY_BACKUP_KEY, JSON.stringify(snapshot));
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 16);
+      const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `backup_precios_stock_pos_principal_${stamp}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      console.warn('Error creando backup JSON:', err);
+    }
+
+    state.productos = state.productos.map(p => ({
+      ...p,
+      precio_costo: 0,
+      precio_venta: 0,
+      margen_utilidad: 0,
+      punto_reorden: 0,
+      stock_maximo: 0,
+      lotes: Array.isArray(p.lotes) ? p.lotes.map(l => ({ ...l, stock: 0 })) : []
+    }));
+
+    saveToStorage(STORAGE_KEYS.PRODUCTOS, state.productos);
+    await dbService.resetPreciosYStockProductos(state.productos);
+    refreshLegacyBackupBtn();
+    renderProducts(state.productos);
+    renderProveeduriaView();
+    alert('Backup descargado y guardado. Precios y existencias reiniciados en 0 conservando todos los productos.');
+  });
 
   document.getElementById('btn-reset-prods-keep-names')?.addEventListener('click', async () => {
     const ok = window.confirm(

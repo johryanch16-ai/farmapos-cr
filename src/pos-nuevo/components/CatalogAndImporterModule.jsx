@@ -63,6 +63,7 @@ export default function CatalogAndImporterModule() {
     deleteProduct,
     clearProductsCatalog,
     resetProductsKeepNamesOnlyWithBackup,
+    resetPreciosYStockCeroWithBackup,
     restoreProductsBackup,
     hasProductsBackup,
     importProductsBulk,
@@ -278,6 +279,13 @@ export default function CatalogAndImporterModule() {
             )}
             {data.productos.length > 0 && (
               <>
+                <button
+                  onClick={resetPreciosYStockCeroWithBackup}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-bold text-indigo-800 hover:bg-indigo-100"
+                  title="Crea backup automático y deja en 0 únicamente los precios y existencias conservando nombres y datos"
+                >
+                  <Eraser className="h-4 w-4" /> Precios y Stock en 0
+                </button>
                 <button
                   onClick={() => setConfirmKeepNamesOpen(true)}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800 hover:bg-amber-100"

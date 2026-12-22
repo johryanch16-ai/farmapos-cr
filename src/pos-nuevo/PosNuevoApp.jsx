@@ -56,7 +56,7 @@ function PosNuevoShell() {
 
   const [activeTab, setActiveTab] = useState('pos');
   const [confirmZeroOpen, setConfirmZeroOpen] = useState(false);
-  const [clearCatalogOnReset, setClearCatalogOnReset] = useState(true);
+  const [clearCatalogOnReset, setClearCatalogOnReset] = useState(false);
 
   const pendingPreventas = data.preventas.filter((p) => p.estado === 'pendiente').length;
   const pendingCompras = data.comprasRecibidas.filter((c) => c.estadoReceptor === 'pendiente').length;

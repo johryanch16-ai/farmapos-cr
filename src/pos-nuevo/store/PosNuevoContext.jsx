@@ -162,6 +162,51 @@ export function PosNuevoProvider({ children }) {
     [notify]
   );
 
+  // Poner únicamente precios y existencias (stock) en 0 conservando ID, nombre y metadatos (+ Backup)
+  const resetPreciosYStockCeroWithBackup = useCallback(() => {
+    setData((prev) => {
+      const snapshot = {
+        createdAt: new Date().toISOString(),
+        totalProductos: prev.productos.length,
+        productos: prev.productos,
+      };
+      try {
+        localStorage.setItem(BACKUP_PRODUCTS_KEY, JSON.stringify(snapshot));
+        setHasProductsBackup(true);
+      } catch (err) {
+        console.warn('No se pudo guardar backup en localStorage:', err);
+      }
+      try {
+        const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 16);
+        const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `backup_precios_stock_pos_nuevo_${stamp}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      } catch (err) {
+        console.warn('No se pudo descargar backup:', err);
+      }
+
+      const updatedProducts = prev.productos.map((p) => ({
+        ...p,
+        costoAnterior: 0,
+        costoActual: 0,
+        precioCompetencia: 0,
+        precios: { detalle: 0, mayorista: 0, especial: 0 },
+        stockSucursal: 0,
+        stockBodega: 0,
+        ventas90Dias: 0,
+      }));
+      return { ...prev, productos: updatedProducts };
+    });
+
+    notify('Backup descargado y guardado. Precios y existencias puestos en 0 conservando tus productos.', 'warning');
+  }, [notify]);
+
   // Limpiar datos operativos de productos conservando únicamente id y descripcion (+ Backup automático JSON y localStorage)
   const resetProductsKeepNamesOnlyWithBackup = useCallback(() => {
     setData((prev) => {
@@ -924,6 +969,7 @@ export function PosNuevoProvider({ children }) {
     clearProductsCatalog,
     deleteProduct,
     resetProductsKeepNamesOnlyWithBackup,
+    resetPreciosYStockCeroWithBackup,
     restoreProductsBackup,
     hasProductsBackup,
     restoreDemoData,

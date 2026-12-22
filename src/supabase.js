@@ -237,6 +237,21 @@ export const dbService = {
   },
 
   /**
+   * Pone únicamente precios y existencias (stock) en 0 en Supabase conservando id, nombre y metadatos (sin DELETE).
+   */
+  async resetPreciosYStockProductos(productosActualizados) {
+    const client = getClient();
+    if (!client) return null;
+    try {
+      const { data, error } = await client.rpc('reset_precios_y_stock_productos');
+      if (!error) return data;
+    } catch {
+      // Fallback a upsert por lote si la función RPC aún no fue ejecutada en SQL Editor
+    }
+    return this.upsertProductosBatch(productosActualizados);
+  },
+
+  /**
    * Reinicia datos operativos de productos en Supabase conservando solo id y nombre_comercial (sin DELETE).
    */
   async resetProductosOperativos(productosLimpiados) {
