@@ -30,6 +30,7 @@ import {
   TIPOS_IDENTIFICACION,
 } from '../data/haciendaConstants';
 import TicketPreviewModal from './TicketPreviewModal';
+import ClienteFormModal from './ClienteFormModal';
 
 export default function PosTerminalModule({ onNavigate }) {
   const {
@@ -56,6 +57,7 @@ export default function PosTerminalModule({ onNavigate }) {
   const [editListsModalOpen, setEditListsModalOpen] = useState(false);
   const [listsDraft, setListsDraft] = useState([]);
   const [selectedClienteId, setSelectedClienteId] = useState('');
+  const [quickClientModalOpen, setQuickClientModalOpen] = useState(false);
 
   const listasPrecios = data.listasPrecios || [
     { id: 'detalle', nombre: 'Detalle', descripcion: 'Precio público general' },
@@ -63,7 +65,10 @@ export default function PosTerminalModule({ onNavigate }) {
     { id: 'especial', nombre: 'Especial', descripcion: 'Convenios o VIP' },
   ];
   const activeListaObj = listasPrecios.find((l) => l.id === listaPrecio) || listasPrecios[0];
-  const clientesGuardados = data.clientes || [];
+  const clientesGuardados = useMemo(
+    () => (data.clientes || []).filter((c) => c.activo !== false),
+    [data.clientes]
+  );
 
   // Receptor data (required when tipoDocumento === '01' Factura Electrónica)
   const [receptorRegistradoHacienda, setReceptorRegistradoHacienda] = useState(false);
@@ -594,18 +599,28 @@ export default function PosTerminalModule({ onNavigate }) {
                     </button>
                   )}
                 </div>
-                <select
-                  value={selectedClienteId}
-                  onChange={(e) => handleSelectSavedCliente(e.target.value)}
-                  className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800"
-                >
-                  <option value="">-- Seleccionar cliente guardado o escribir uno nuevo --</option>
-                  {clientesGuardados.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.nombre} {c.numeroId ? `(${c.numeroId})` : ''} • Lista {c.listaPrecioPreferida || 'detalle'}
-                    </option>
-                  ))}
-                </select>
+                <div className="flex items-center gap-1.5">
+                  <select
+                    value={selectedClienteId}
+                    onChange={(e) => handleSelectSavedCliente(e.target.value)}
+                    className="flex-1 min-w-0 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800"
+                  >
+                    <option value="">-- Seleccionar cliente guardado o escribir uno nuevo --</option>
+                    {clientesGuardados.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.nombre} {c.numeroId ? `(${c.numeroId})` : ''} • Lista {c.listaPrecioPreferida || 'detalle'}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => setQuickClientModalOpen(true)}
+                    className="pn-btn-primary inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
+                    title="Registrar cliente nuevo sin salir de la venta"
+                  >
+                    <Plus className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
 
               {/* Datos Receptor (Obligatorios para Factura Electrónica v4.4) */}
@@ -962,6 +977,34 @@ export default function PosTerminalModule({ onNavigate }) {
       )}
 
       <TicketPreviewModal doc={previewDoc} emisor={data.emisor} onClose={() => setPreviewDoc(null)} />
+
+      {/* Modal rápido para registrar cliente sin salir de la venta */}
+      <ClienteFormModal
+        isOpen={quickClientModalOpen}
+        initialClient={null}
+        listasPrecios={listasPrecios}
+        onSave={(formValues) => {
+          const saved = upsertCliente(formValues);
+          setQuickClientModalOpen(false);
+          if (saved) {
+            setSelectedClienteId(saved.id);
+            setReceptorRegistradoHacienda(Boolean(saved.registradoHacienda));
+            setReceptor({
+              tipoId: saved.tipoId || '01',
+              numeroId: saved.numeroId || '',
+              nombre: saved.nombre || '',
+              correo: saved.correo || '',
+              actividadEconomica: saved.registradoHacienda ? saved.actividadEconomica || '' : '',
+              telefono: saved.telefono || '',
+            });
+            setClienteRefPreventa(saved.nombre || '');
+            if (saved.listaPrecioPreferida) {
+              setListaPrecio(saved.listaPrecioPreferida);
+            }
+          }
+        }}
+        onClose={() => setQuickClientModalOpen(false)}
+      />
 
       {/* Modal para Configurar / Renombrar Listas de Precios */}
       {editListsModalOpen && (

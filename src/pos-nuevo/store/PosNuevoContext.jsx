@@ -39,7 +39,16 @@ function loadPersistedState() {
         ...p,
         alertaStockMinimo: p.alertaStockMinimo !== undefined ? Number(p.alertaStockMinimo) : 15,
       })),
-      clientes: Array.isArray(parsed.clientes) ? parsed.clientes : structuredClone(DEFAULT_CLIENTES),
+      clientes: Array.isArray(parsed.clientes)
+        ? parsed.clientes.map((c) => ({
+            ...c,
+            activo: c.activo !== false,
+            registradoHacienda:
+              c.registradoHacienda !== undefined
+                ? Boolean(c.registradoHacienda)
+                : Boolean(c.actividadEconomica && c.actividadEconomica !== '000000'),
+          }))
+        : structuredClone(DEFAULT_CLIENTES),
       listasPrecios: Array.isArray(parsed.listasPrecios)
         ? parsed.listasPrecios
         : structuredClone(DEFAULT_LISTAS_PRECIOS),
@@ -788,31 +797,56 @@ export function PosNuevoProvider({ children }) {
     [logEmailAlert, notify]
   );
 
-  // 12. Clientes frecuentes (guardar / actualizar / eliminar)
+  // 12. Clientes frecuentes (guardar / actualizar / activar-desactivar / eliminar)
   const upsertCliente = useCallback(
     (cliente) => {
       const cleanId = String(cliente.numeroId || '').trim();
       const cleanNombre = String(cliente.nombre || '').trim();
       if (!cleanNombre) {
-        notify('Ingresa al menos el nombre del cliente para guardarlo.', 'warning');
+        notify('Ingresa al menos el nombre o razón social del cliente.', 'warning');
         return null;
       }
       let savedRecord = null;
       setData((prev) => {
         const list = prev.clientes || [];
-        const existingIdx = cleanId
+        const existingIdx = cliente.id
+          ? list.findIndex((c) => c.id === cliente.id)
+          : cleanId
           ? list.findIndex((c) => c.numeroId === cleanId)
-          : list.findIndex((c) => c.id === cliente.id);
+          : -1;
+
+        const existing = existingIdx >= 0 ? list[existingIdx] : {};
+        const regHacienda =
+          cliente.registradoHacienda !== undefined
+            ? Boolean(cliente.registradoHacienda)
+            : Boolean(cliente.actividadEconomica && cliente.actividadEconomica !== '000000');
 
         savedRecord = {
-          id: existingIdx >= 0 ? list[existingIdx].id : `CLI-${Date.now().toString().slice(-5)}`,
-          tipoId: cliente.tipoId || '01',
+          ...existing,
+          id: existingIdx >= 0 ? existing.id : `CLI-${Date.now().toString().slice(-5)}`,
+          tipoId: cliente.tipoId || existing.tipoId || '01',
           numeroId: cleanId,
           nombre: cleanNombre,
-          correo: String(cliente.correo || '').trim(),
-          actividadEconomica: String(cliente.actividadEconomica || '477201').trim(),
-          telefono: String(cliente.telefono || '').trim(),
-          listaPrecioPreferida: cliente.listaPrecioPreferida || 'detalle',
+          nombreComercial: String(cliente.nombreComercial ?? existing.nombreComercial ?? '').trim(),
+          registradoHacienda: regHacienda,
+          actividadEconomica: regHacienda ? String(cliente.actividadEconomica || existing.actividadEconomica || '477201').trim() : '',
+          correo: String(cliente.correo ?? existing.correo ?? '').trim(),
+          correoCopia: String(cliente.correoCopia ?? existing.correoCopia ?? '').trim(),
+          telefono: String(cliente.telefono ?? existing.telefono ?? '').trim(),
+          provinciaCod: cliente.provinciaCod ?? existing.provinciaCod ?? '1',
+          provincia: cliente.provincia ?? existing.provincia ?? 'San José',
+          cantonCod: cliente.cantonCod ?? existing.cantonCod ?? '01',
+          canton: cliente.canton ?? existing.canton ?? 'San José',
+          distrito: cliente.distrito ?? existing.distrito ?? '',
+          barrio: String(cliente.barrio ?? existing.barrio ?? '').trim(),
+          otrasSenas: String(cliente.otrasSenas ?? existing.otrasSenas ?? '').trim(),
+          condicionVenta: cliente.condicionVenta ?? existing.condicionVenta ?? '01',
+          plazoCreditoDias: Number(cliente.plazoCreditoDias ?? existing.plazoCreditoDias ?? 0) || 0,
+          convenio: cliente.convenio ?? existing.convenio ?? 'Ninguno',
+          convenioDescuento: Number(cliente.convenioDescuento ?? existing.convenioDescuento ?? 0) || 0,
+          diagnosticoCronico: String(cliente.diagnosticoCronico ?? existing.diagnosticoCronico ?? '').trim(),
+          listaPrecioPreferida: cliente.listaPrecioPreferida || existing.listaPrecioPreferida || 'detalle',
+          activo: cliente.activo !== undefined ? Boolean(cliente.activo) : existing.activo !== false,
         };
 
         const nextClientes =
@@ -822,8 +856,21 @@ export function PosNuevoProvider({ children }) {
 
         return { ...prev, clientes: nextClientes };
       });
-      notify(`Cliente "${cleanNombre}" guardado para futuras ventas.`, 'success');
+      notify(`Cliente "${cleanNombre}" guardado en el directorio del Sandbox.`, 'success');
       return savedRecord;
+    },
+    [notify]
+  );
+
+  const toggleClienteActivo = useCallback(
+    (clienteId) => {
+      setData((prev) => ({
+        ...prev,
+        clientes: (prev.clientes || []).map((c) =>
+          c.id === clienteId ? { ...c, activo: c.activo === false ? true : false } : c
+        ),
+      }));
+      notify('Estado del cliente actualizado.', 'info');
     },
     [notify]
   );
@@ -834,7 +881,7 @@ export function PosNuevoProvider({ children }) {
         ...prev,
         clientes: (prev.clientes || []).filter((c) => c.id !== clienteId),
       }));
-      notify('Cliente eliminado del directorio.', 'info');
+      notify('Cliente eliminado del directorio del Sandbox.', 'info');
     },
     [notify]
   );
@@ -896,6 +943,7 @@ export function PosNuevoProvider({ children }) {
     addSupplierXmlPurchase,
     emitirMensajeReceptor,
     upsertCliente,
+    toggleClienteActivo,
     deleteCliente,
     updateListasPrecios,
     buildSignedXmlV44,

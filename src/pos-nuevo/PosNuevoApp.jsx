@@ -17,6 +17,7 @@ import {
   AlertTriangle,
   Info,
   BellRing,
+  Users,
 } from 'lucide-react';
 import { PosNuevoProvider, usePosNuevo } from './store/PosNuevoContext';
 import PosTerminalModule from './components/PosTerminalModule';
@@ -27,9 +28,11 @@ import CatalogAndImporterModule from './components/CatalogAndImporterModule';
 import HaciendaMonitorModule from './components/HaciendaMonitorModule';
 import HaciendaConfigModule from './components/HaciendaConfigModule';
 import LowStockAlertsModule from './components/LowStockAlertsModule';
+import ClientsModule from './components/ClientsModule';
 
 const NAV_ITEMS = [
   { id: 'pos', label: 'Caja & Preventa', short: 'POS', icon: ShoppingCart },
+  { id: 'clientes', label: 'Clientes', short: 'Clientes', icon: Users },
   { id: 'cierre', label: 'Cierre de Caja', short: 'Cierre', icon: Calculator },
   { id: 'costos', label: 'Costos & Precios', short: 'Costos', icon: TrendingUp },
   { id: 'alertas', label: 'Alertas Stock', short: 'Alertas', icon: BellRing },
@@ -190,6 +193,7 @@ function PosNuevoShell() {
       {/* Active Module Content */}
       <main className="mx-auto max-w-[1440px] px-3 sm:px-5 pt-4">
         {activeTab === 'pos' && <PosTerminalModule onNavigate={setActiveTab} />}
+        {activeTab === 'clientes' && <ClientsModule />}
         {activeTab === 'cierre' && <CashCloseModule />}
         {activeTab === 'costos' && <CostPricingMonitorModule />}
         {activeTab === 'alertas' && <LowStockAlertsModule onNavigate={setActiveTab} />}
