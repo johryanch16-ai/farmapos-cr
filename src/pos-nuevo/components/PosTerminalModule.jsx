@@ -20,10 +20,6 @@ import {
   X,
   Save,
   ArrowUpRight,
-  PanelLeftClose,
-  PanelLeftOpen,
-  PanelRightClose,
-  PanelRightOpen,
   FolderKanban,
   Truck,
   User,
@@ -56,8 +52,6 @@ export default function PosTerminalModule({ onNavigate }) {
   const [search, setSearch] = useState('');
   const [categoriaFilter, setCategoriaFilter] = useState('');
   const [catPopoverOpen, setCatPopoverOpen] = useState(false);
-  const [leftPanelOpen, setLeftPanelOpen] = useState(true);
-  const [rightPanelOpen, setRightPanelOpen] = useState(true);
   const [listaPrecio, setListaPrecio] = useState('detalle'); // 'detalle' | 'mayorista' | 'especial'
   const [tipoDocumento, setTipoDocumento] = useState('04'); // '04' TE por defecto | '01' FE
   const [medioPago, setMedioPago] = useState('01');
@@ -392,35 +386,8 @@ export default function PosTerminalModule({ onNavigate }) {
           )}
         </div>
 
-        {/* Lista de precios selector + Panel Toggles + Configurar Listas */}
+        {/* Lista de precios selector + Configurar Listas */}
         <div className="flex flex-wrap items-center gap-2">
-          {subTab === 'terminal' && (
-            <div className="hidden lg:inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
-              <button
-                type="button"
-                onClick={() => setLeftPanelOpen((v) => !v)}
-                className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold transition ${
-                  leftPanelOpen ? 'bg-slate-100 text-slate-800' : 'text-slate-400 hover:text-slate-700'
-                }`}
-                title={leftPanelOpen ? 'Ocultar panel izquierdo (Búsqueda)' : 'Mostrar panel izquierdo (Búsqueda)'}
-              >
-                {leftPanelOpen ? <PanelLeftClose className="h-3.5 w-3.5" /> : <PanelLeftOpen className="h-3.5 w-3.5" />}
-                <span>Izq.</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setRightPanelOpen((v) => !v)}
-                className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold transition ${
-                  rightPanelOpen ? 'bg-slate-100 text-slate-800' : 'text-slate-400 hover:text-slate-700'
-                }`}
-                title={rightPanelOpen ? 'Ocultar panel derecho (Facturación)' : 'Mostrar panel derecho (Facturación)'}
-              >
-                {rightPanelOpen ? <PanelRightClose className="h-3.5 w-3.5" /> : <PanelRightOpen className="h-3.5 w-3.5" />}
-                <span>Der.</span>
-              </button>
-            </div>
-          )}
-
           <span className="text-xs font-bold text-slate-600">Lista:</span>
           <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
             {listasPrecios.map((lp) => (
@@ -526,8 +493,7 @@ export default function PosTerminalModule({ onNavigate }) {
       ) : (
         /* Centered Clean Billing Card (No empty left panel) */
         <div className="mx-auto max-w-3xl">
-          {rightPanelOpen && (
-            <div className="pn-card rounded-3xl p-5 sm:p-6 space-y-4">
+          <div className="pn-card rounded-3xl p-5 sm:p-6 space-y-4">
               {isOfflineMode && (
                 <div className="flex items-center gap-2 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs font-semibold text-amber-800">
                   <WifiOff className="h-4 w-4 shrink-0" />
@@ -1034,7 +1000,6 @@ export default function PosTerminalModule({ onNavigate }) {
                 </button>
               </div>
             </div>
-          )}
         </div>
       )}
 
