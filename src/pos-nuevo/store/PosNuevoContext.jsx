@@ -62,6 +62,7 @@ function loadPersistedState() {
         ? parsed.listasPrecios
         : structuredClone(DEFAULT_LISTAS_PRECIOS),
       compras: Array.isArray(parsed.compras) ? parsed.compras : [],
+      ordenesCompraLocales: Array.isArray(parsed.ordenesCompraLocales) ? parsed.ordenesCompraLocales : [],
       ajustesInventario: Array.isArray(parsed.ajustesInventario) ? parsed.ajustesInventario : [],
       tomasFisicas: Array.isArray(parsed.tomasFisicas) ? parsed.tomasFisicas : [],
       kardex: Array.isArray(parsed.kardex) ? parsed.kardex : [],
@@ -1475,6 +1476,97 @@ export function PosNuevoProvider({ children }) {
     [applyAjusteInventario, notify]
   );
 
+  // 19. Órdenes de Compra Local (LDINV): Guardar, Eliminar, Anular, Aplicar
+  const saveOrdenCompraLocal = useCallback(
+    (orden) => {
+      const id = orden.id || `OCL-${Date.now().toString().slice(-5)}`;
+      const record = {
+        ...orden,
+        id,
+        estado: orden.estado === 'NUEVO' ? 'GUARDADA' : orden.estado || 'GUARDADA',
+        updatedAt: new Date().toISOString(),
+      };
+      setData((prev) => {
+        const list = prev.ordenesCompraLocales || [];
+        const exists = list.some((o) => o.id === id);
+        return {
+          ...prev,
+          ordenesCompraLocales: exists ? list.map((o) => (o.id === id ? record : o)) : [record, ...list],
+        };
+      });
+      notify(`Orden de Compra ${id} guardada correctamente.`, 'success');
+      return record;
+    },
+    [notify]
+  );
+
+  const deleteOrdenCompraLocal = useCallback(
+    (ordenId) => {
+      setData((prev) => ({
+        ...prev,
+        ordenesCompraLocales: (prev.ordenesCompraLocales || []).filter((o) => o.id !== ordenId),
+      }));
+      notify(`Orden de Compra ${ordenId} eliminada.`, 'info');
+    },
+    [notify]
+  );
+
+  const anularOrdenCompraLocal = useCallback(
+    (ordenId) => {
+      setData((prev) => ({
+        ...prev,
+        ordenesCompraLocales: (prev.ordenesCompraLocales || []).map((o) =>
+          o.id === ordenId ? { ...o, estado: 'ANULADA' } : o
+        ),
+      }));
+      notify(`Orden de Compra ${ordenId} marcada como ANULADA.`, 'warning');
+    },
+    [notify]
+  );
+
+  const applyOrdenCompraLocal = useCallback(
+    (orden) => {
+      if (!orden?.lineas?.length) {
+        notify('La orden no tiene líneas para aplicar.', 'warning');
+        return null;
+      }
+      const bodegaDestino = orden.agencia === 'Sucursal Principal' ? 'Sucursal' : 'Bodega';
+      applyPurchaseAndUpdateCatalog({
+        proveedorNombre: orden.proveedorNombre || 'Proveedor Local',
+        proveedorCedula: orden.proveedorCodigo || '',
+        consecutivo: orden.id,
+        fechaEmision: orden.fechaOrden || new Date().toISOString(),
+        bodegaDestino,
+        origen: 'Orden de Compra Local',
+        lineas: orden.lineas.map((l) => ({
+          matchedProductId: l.productId,
+          codigo: l.codigo,
+          descripcion: l.nombre,
+          categoria: l.categoria || 'General',
+          cantidad: (Number(l.cantidad) || 0) * (Number(l.factor) || 1) + (Number(l.bonificacion) || 0),
+          costoUnitario: Number(l.costoNeto) || Number(l.costoBruto) || 0,
+          precioNuevoDetalle: Number(l.precioNuevoDetalle) || 0,
+          precioNuevoMayorista: Number(l.precioNuevoMayorista) || 0,
+          precioNuevoEspecial: Number(l.precioNuevoEspecial) || 0,
+        })),
+      });
+
+      const appliedRecord = { ...orden, estado: 'APLICADA', aplicadaEn: new Date().toISOString() };
+      setData((prev) => {
+        const list = prev.ordenesCompraLocales || [];
+        const exists = list.some((o) => o.id === orden.id);
+        return {
+          ...prev,
+          ordenesCompraLocales: exists
+            ? list.map((o) => (o.id === orden.id ? appliedRecord : o))
+            : [appliedRecord, ...list],
+        };
+      });
+      return appliedRecord;
+    },
+    [applyPurchaseAndUpdateCatalog, notify]
+  );
+
   const value = {
     data,
     isOfflineMode,
@@ -1512,6 +1604,10 @@ export function PosNuevoProvider({ children }) {
     addCategoria,
     deleteCategoria,
     applyPurchaseAndUpdateCatalog,
+    saveOrdenCompraLocal,
+    deleteOrdenCompraLocal,
+    anularOrdenCompraLocal,
+    applyOrdenCompraLocal,
     saveAjusteInventario,
     deleteAjusteInventario,
     applyAjusteInventario,
