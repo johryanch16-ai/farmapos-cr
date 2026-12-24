@@ -21,33 +21,29 @@
       </div>
     </div>
 
-    <!-- Navegación Principal de Módulos -->
+    <!-- Navegación Principal Dual POS + Módulos Clásicos -->
     <nav class="main-nav-tabs" aria-label="Módulos del Sistema">
-      <button class="nav-module-tab active" data-view="pos" id="nav-tab-pos">
-        <span class="nav-tab-icon">🛒</span>
-        <span>Mostrador POS</span>
-        <kbd class="nav-kbd">F1</kbd>
-      </button>
-      <button class="nav-module-tab" data-view="proveeduria" id="nav-tab-proveeduria">
+      <div class="dual-pos-segmented" role="group" aria-label="Selector de Punto de Venta">
+        <button class="nav-module-tab dual-pos-classic-btn" data-view="pos" id="nav-tab-pos" title="Abrir Mostrador POS Clásico (F1)">
+          <span>Mostrador POS (Clásico)</span>
+        </button>
+        <button class="nav-module-tab dual-pos-nuevo-btn active" data-view="pos-nuevo" id="nav-tab-pos-nuevo" title="Punto de Venta Nuevo — Hacienda v4.4">
+          <span>✦ Punto de Venta Nuevo</span>
+          <span class="dual-pos-v44-badge">v4.4</span>
+        </button>
+      </div>
+      <button class="nav-module-tab classic-only-tab" data-view="proveeduria" id="nav-tab-proveeduria" style="display: none;">
         <span class="nav-tab-icon">📦</span>
         <span>Proveeduría & Stock</span>
         <span class="nav-alert-pill" id="nav-badge-faltantes" title="Productos bajo el límite de stock">0</span>
-        <kbd class="nav-kbd">F5</kbd>
       </button>
-      <button class="nav-module-tab" data-view="clientes" id="nav-tab-clientes">
+      <button class="nav-module-tab classic-only-tab" data-view="clientes" id="nav-tab-clientes" style="display: none;">
         <span class="nav-tab-icon">👥</span>
         <span>Clientes (FE CR)</span>
-        <kbd class="nav-kbd">F8</kbd>
       </button>
-      <button class="nav-module-tab" data-view="analisis" id="nav-tab-analisis">
+      <button class="nav-module-tab classic-only-tab" data-view="analisis" id="nav-tab-analisis" style="display: none;">
         <span class="nav-tab-icon">📊</span>
-        <span>Análisis, Ganancias & Faltantes</span>
-        <kbd class="nav-kbd">F11</kbd>
-      </button>
-      <button class="nav-module-tab nav-pos-nuevo-tab" data-view="pos-nuevo" id="nav-tab-pos-nuevo" title="Entorno aislado de pruebas — Sistema Integral POS, Compras & Hacienda v4.4">
-        <span class="nav-tab-icon">✨</span>
-        <span>Punto de Venta Nuevo</span>
-        <span class="nav-pos-nuevo-badge">v4.4</span>
+        <span>Análisis & Ganancias</span>
       </button>
     </nav>
 
@@ -80,7 +76,7 @@
   <!-- ======================================================================= -->
   <!-- VISTA 1: MOSTRADOR POS (VENTAS, CALCULADORA DOSIS Y TICKETS EN ESPERA)   -->
   <!-- ======================================================================= -->
-  <main class="pos-container view-section active" id="view-pos">
+  <main class="pos-container view-section" id="view-pos">
     
     <!-- Left: Catalog & Intelligent Fuzzy Search -->
     <section class="catalog-section">
@@ -1409,7 +1405,7 @@
   <!-- ======================================================================= -->
   <!-- VISTA 5: PUNTO DE VENTA NUEVO (SANDBOX AISLADO REACT + TAILWIND v4.4)  -->
   <!-- ======================================================================= -->
-  <section class="view-section" id="view-pos-nuevo" style="padding: 0; overflow-x: hidden;">
+  <section class="view-section active" id="view-pos-nuevo" style="padding: 0; overflow-x: hidden;">
     <div id="pos-nuevo-root"></div>
   </section>
 

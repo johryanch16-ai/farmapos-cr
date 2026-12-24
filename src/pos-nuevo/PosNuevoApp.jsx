@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ShoppingCart,
   Calculator,
@@ -18,10 +18,11 @@ import {
   Info,
   BellRing,
   Users,
-  ShoppingBag,
+  FileCode2,
   ArrowLeftRight,
   History,
   FileBarChart2,
+  ChevronDown,
 } from 'lucide-react';
 import { PosNuevoProvider, usePosNuevo } from './store/PosNuevoContext';
 import PosTerminalModule from './components/PosTerminalModule';
@@ -38,21 +39,8 @@ import InventoryAdjustmentsModule from './components/InventoryAdjustmentsModule'
 import AuditLogsModule from './components/AuditLogsModule';
 import ReportsModule from './components/ReportsModule';
 
-const NAV_ITEMS = [
-  { id: 'pos', label: 'Caja & Preventa', short: 'POS', icon: ShoppingCart },
-  { id: 'clientes', label: 'Clientes', short: 'Clientes', icon: Users },
-  { id: 'compras', label: 'Compras & XML', short: 'Compras', icon: ShoppingBag },
-  { id: 'ajustes', label: 'Ajustes & Toma', short: 'Ajustes', icon: ArrowLeftRight },
-  { id: 'cierre', label: 'Cierre de Caja', short: 'Cierre', icon: Calculator },
-  { id: 'costos', label: 'Costos & Precios', short: 'Costos', icon: TrendingUp },
-  { id: 'alertas', label: 'Alertas Stock', short: 'Alertas', icon: BellRing },
-  { id: 'reposicion', label: 'Pedidos Sugeridos', short: 'Pedidos', icon: BarChart3 },
-  { id: 'catalogo', label: 'Catálogo & Excel', short: 'Catálogo', icon: Package },
-  { id: 'bitacoras', label: 'Bitácoras', short: 'Bitác.', icon: History },
-  { id: 'reportes', label: 'Reportes', short: 'Reportes', icon: FileBarChart2 },
-  { id: 'hacienda', label: 'Monitor v4.4', short: 'Hacienda', icon: FileCheck2 },
-  { id: 'config', label: 'Config. Tributaria', short: 'Config', icon: Settings2 },
-];
+const INVENTARIO_TABS = ['ajustes', 'costos', 'alertas', 'reposicion', 'catalogo'];
+const REPORTES_TABS = ['bitacoras', 'reportes', 'hacienda', 'config'];
 
 function PosNuevoShell() {
   const {
@@ -67,24 +55,44 @@ function PosNuevoShell() {
   } = usePosNuevo();
 
   const [activeTab, setActiveTab] = useState('pos');
+  const [openDropdown, setOpenDropdown] = useState(null); // 'inventario' | 'reportes' | null
   const [confirmZeroOpen, setConfirmZeroOpen] = useState(false);
   const [clearCatalogOnReset, setClearCatalogOnReset] = useState(false);
+  const navBarRef = useRef(null);
+
+  useEffect(() => {
+    const handleOutside = (e) => {
+      if (navBarRef.current && !navBarRef.current.contains(e.target)) {
+        setOpenDropdown(null);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, []);
 
   const pendingPreventas = data.preventas.filter((p) => p.estado === 'pendiente').length;
-  const pendingCompras = data.comprasRecibidas.filter((c) => c.estadoReceptor === 'pendiente').length;
   const lowStockCount = data.productos.filter(
     (p) => Number(p.stockSucursal || 0) <= Number(p.alertaStockMinimo ?? 15)
   ).length;
 
+  const isInventarioActive = INVENTARIO_TABS.includes(activeTab);
+  const isReportesActive = REPORTES_TABS.includes(activeTab);
+
+  const selectTab = (tabId) => {
+    setActiveTab(tabId);
+    setOpenDropdown(null);
+  };
+
   return (
-    <div className="min-h-screen pb-24 lg:pb-10 text-slate-900">
+    <div className="min-h-screen pb-24 lg:pb-10 text-slate-900 overflow-x-hidden">
       {/* Top SaaS Sandbox Control Bar */}
       <div className="sticky top-0 z-30 border-b border-slate-200/90 bg-white/95 backdrop-blur-md shadow-sm">
-        <div className="h-1 w-full bg-gradient-to-r from-emerald-500 via-teal-500 to-indigo-500" />
+        <div className="h-1 w-full bg-gradient-to-r from-[#059669] via-[#10B981] to-indigo-500" />
+
         <div className="mx-auto max-w-[1440px] px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
           {/* Brand & Isolation Badge */}
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500 via-teal-600 to-cyan-700 text-white font-extrabold text-sm shadow-md shadow-emerald-600/25">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#059669] to-[#10B981] text-white font-extrabold text-xs shadow-md shadow-emerald-600/25">
               4.4
             </div>
             <div>
@@ -92,7 +100,7 @@ function PosNuevoShell() {
                 <h1 className="text-sm sm:text-base font-extrabold tracking-tight text-slate-900">
                   Punto de Venta Nuevo
                 </h1>
-                <span className="rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white shadow-sm">
+                <span className="rounded-full bg-gradient-to-r from-[#059669] to-[#10B981] px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white shadow-sm">
                   Sandbox Aislado
                 </span>
                 <span
@@ -106,20 +114,19 @@ function PosNuevoShell() {
                 </span>
               </div>
               <p className="text-[11px] text-slate-500 hidden sm:block">
-                Entorno independiente • El POS de producción permanece 100% intacto
+                FarmaVida CR • Facturación Electrónica v4.4 • Sin afectar POS Clásico
               </p>
             </div>
           </div>
 
-          {/* Right Utility Controls: Contingency, Sync, Reset to Zero */}
+          {/* Right Utility Controls */}
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-            {/* Offline Contingency Switch */}
             <button
               onClick={() => setIsOfflineMode((v) => !v)}
               className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold shadow-sm transition ${
                 isOfflineMode
-                  ? 'border-amber-300 bg-gradient-to-b from-amber-50 to-amber-100 text-amber-900'
-                  : 'border-emerald-200 bg-gradient-to-b from-emerald-50 to-teal-50 text-emerald-800 hover:border-emerald-300'
+                  ? 'border-amber-300 bg-amber-50 text-amber-900'
+                  : 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:border-emerald-300'
               }`}
               title="Simular caída de luz o internet (Contingencia Móvil)"
             >
@@ -147,57 +154,193 @@ function PosNuevoShell() {
 
             <button
               onClick={() => setConfirmZeroOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-gradient-to-b from-rose-50 to-rose-100/80 px-3 py-1.5 text-xs font-bold text-rose-700 shadow-sm hover:border-rose-300 hover:from-rose-100 hover:to-rose-100"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 shadow-sm hover:bg-rose-100"
               title="Dejar en cero precios, costos, inventarios, consecutivos y ventas"
             >
               <RotateCcw className="h-3.5 w-3.5" />
-              <span>Reiniciar Datos de Prueba (Todo en Cero)</span>
+              <span className="hidden sm:inline">Reiniciar Todo en Cero</span>
+              <span className="sm:hidden">Cero</span>
             </button>
           </div>
         </div>
 
-        {/* Desktop Internal Navigation */}
-        <div className="hidden lg:block border-t border-slate-100 bg-gradient-to-b from-slate-50/90 to-white">
-          <div className="mx-auto max-w-[1440px] px-5 py-2 flex items-center gap-1.5 overflow-x-auto">
-            {NAV_ITEMS.map((item) => {
-              const Icon = item.icon;
-              const isActive = activeTab === item.id;
-              const badge =
-                item.id === 'pos' && pendingPreventas > 0
-                  ? pendingPreventas
-                  : item.id === 'alertas' && lowStockCount > 0
-                  ? lowStockCount
-                  : item.id === 'hacienda' && pendingCompras > 0
-                  ? pendingCompras
-                  : 0;
-              return (
-                <button
-                  key={item.id}
-                  onClick={() => setActiveTab(item.id)}
-                  className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition whitespace-nowrap ${
-                    isActive
-                      ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-md shadow-emerald-600/25'
-                      : 'text-slate-600 border border-transparent hover:border-slate-200 hover:bg-white hover:text-slate-900 hover:shadow-sm'
+        {/* Barra de Módulos Rediseñada: 6 botones tipo píldora/tarjeta en 1 línea, CERO scroll horizontal */}
+        <div ref={navBarRef} className="hidden lg:block border-t border-slate-100 bg-gradient-to-b from-slate-50/90 to-white">
+          <div className="mx-auto max-w-[1440px] px-5 py-2.5 flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {/* 1. Caja & Preventa */}
+              <button
+                onClick={() => selectTab('pos')}
+                className={`inline-flex items-center gap-2 rounded-2xl px-4 py-2 text-xs font-bold transition ${
+                  activeTab === 'pos'
+                    ? 'bg-gradient-to-r from-[#059669] to-[#10B981] text-white shadow-md shadow-emerald-600/25 border border-emerald-600'
+                    : 'bg-white text-slate-700 border border-slate-200/90 shadow-sm hover:border-emerald-300 hover:text-emerald-800'
+                }`}
+              >
+                <ShoppingCart className={`h-4 w-4 ${activeTab === 'pos' ? 'text-white' : 'text-emerald-600'}`} />
+                <span>Caja &amp; Preventa</span>
+                {pendingPreventas > 0 && (
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
+                      activeTab === 'pos' ? 'bg-white/25 text-white' : 'bg-indigo-100 text-indigo-700'
+                    }`}
+                  >
+                    {pendingPreventas}
+                  </span>
+                )}
+              </button>
+
+              {/* 2. Clientes (Hacienda v4.4) */}
+              <button
+                onClick={() => selectTab('clientes')}
+                className={`inline-flex items-center gap-2 rounded-2xl px-4 py-2 text-xs font-bold transition ${
+                  activeTab === 'clientes'
+                    ? 'bg-gradient-to-r from-[#059669] to-[#10B981] text-white shadow-md shadow-emerald-600/25 border border-emerald-600'
+                    : 'bg-white text-slate-700 border border-slate-200/90 shadow-sm hover:border-emerald-300 hover:text-emerald-800'
+                }`}
+              >
+                <Users className={`h-4 w-4 ${activeTab === 'clientes' ? 'text-white' : 'text-teal-600'}`} />
+                <span>Clientes (Hacienda v4.4)</span>
+              </button>
+
+              {/* 3. Compras & XML */}
+              <button
+                onClick={() => selectTab('compras')}
+                className={`inline-flex items-center gap-2 rounded-2xl px-4 py-2 text-xs font-bold transition ${
+                  activeTab === 'compras'
+                    ? 'bg-gradient-to-r from-[#059669] to-[#10B981] text-white shadow-md shadow-emerald-600/25 border border-emerald-600'
+                    : 'bg-white text-slate-700 border border-slate-200/90 shadow-sm hover:border-emerald-300 hover:text-emerald-800'
+                }`}
+              >
+                <FileCode2 className={`h-4 w-4 ${activeTab === 'compras' ? 'text-white' : 'text-indigo-600'}`} />
+                <span>Compras &amp; XML</span>
+                <span
+                  className={`rounded-md px-1.5 py-0.5 font-mono text-[9px] font-extrabold ${
+                    activeTab === 'compras' ? 'bg-white/25 text-white' : 'bg-indigo-50 text-indigo-700 border border-indigo-200'
                   }`}
                 >
-                  <Icon className={`h-4 w-4 ${isActive ? 'text-emerald-100' : 'text-teal-600'}`} />
-                  <span>{item.label}</span>
-                  {badge > 0 && (
-                    <span
-                      className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
-                        isActive
-                          ? 'bg-white/25 text-white'
-                          : item.id === 'alertas'
-                          ? 'bg-amber-100 text-amber-800'
-                          : 'bg-indigo-100 text-indigo-700'
-                      }`}
-                    >
-                      {badge}
-                    </span>
-                  )}
+                  XML
+                </span>
+              </button>
+
+              {/* 4. Cierre de Caja */}
+              <button
+                onClick={() => selectTab('cierre')}
+                className={`inline-flex items-center gap-2 rounded-2xl px-4 py-2 text-xs font-bold transition ${
+                  activeTab === 'cierre'
+                    ? 'bg-gradient-to-r from-[#059669] to-[#10B981] text-white shadow-md shadow-emerald-600/25 border border-emerald-600'
+                    : 'bg-white text-slate-700 border border-slate-200/90 shadow-sm hover:border-emerald-300 hover:text-emerald-800'
+                }`}
+              >
+                <Calculator className={`h-4 w-4 ${activeTab === 'cierre' ? 'text-white' : 'text-teal-600'}`} />
+                <span>Cierre de Caja</span>
+              </button>
+
+              {/* 5. Inventario ▾ (Dropdown con punto naranja de alerta) */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setOpenDropdown((v) => (v === 'inventario' ? null : 'inventario'))}
+                  className={`inline-flex items-center gap-2 rounded-2xl px-4 py-2 text-xs font-bold transition ${
+                    isInventarioActive
+                      ? 'bg-gradient-to-r from-[#059669] to-[#10B981] text-white shadow-md shadow-emerald-600/25 border border-emerald-600'
+                      : 'bg-white text-slate-700 border border-slate-200/90 shadow-sm hover:border-emerald-300 hover:text-emerald-800'
+                  }`}
+                >
+                  <span className="relative inline-flex">
+                    <Package className={`h-4 w-4 ${isInventarioActive ? 'text-white' : 'text-teal-600'}`} />
+                    {lowStockCount > 0 && (
+                      <span className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-orange-500 ring-2 ring-white" />
+                    )}
+                  </span>
+                  <span>Inventario</span>
+                  <ChevronDown className="h-3.5 w-3.5 opacity-80" />
                 </button>
-              );
-            })}
+
+                {openDropdown === 'inventario' && (
+                  <div className="absolute left-0 top-full z-40 mt-2 w-64 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-2xl space-y-0.5">
+                    {[
+                      { id: 'ajustes', label: 'Ajustes y Toma Física', icon: ArrowLeftRight },
+                      { id: 'costos', label: 'Costos y Precios', icon: TrendingUp },
+                      { id: 'alertas', label: 'Alertas de Stock', icon: BellRing, badge: lowStockCount },
+                      { id: 'reposicion', label: 'Pedidos Sugeridos', icon: BarChart3 },
+                      { id: 'catalogo', label: 'Catálogo y Excel', icon: Package },
+                    ].map((item) => {
+                      const Icon = item.icon;
+                      const active = activeTab === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => selectTab(item.id)}
+                          className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-bold transition ${
+                            active
+                              ? 'bg-emerald-50 text-emerald-800'
+                              : 'text-slate-700 hover:bg-slate-50 hover:text-slate-900'
+                          }`}
+                        >
+                          <span className="inline-flex items-center gap-2">
+                            <Icon className={`h-4 w-4 ${active ? 'text-emerald-600' : 'text-slate-400'}`} />
+                            {item.label}
+                          </span>
+                          {item.badge > 0 && (
+                            <span className="rounded-full bg-orange-100 px-2 py-0.5 text-[10px] font-extrabold text-orange-800">
+                              {item.badge}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* 6. Reportes y Control ▾ (Dropdown) */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setOpenDropdown((v) => (v === 'reportes' ? null : 'reportes'))}
+                  className={`inline-flex items-center gap-2 rounded-2xl px-4 py-2 text-xs font-bold transition ${
+                    isReportesActive
+                      ? 'bg-gradient-to-r from-[#059669] to-[#10B981] text-white shadow-md shadow-emerald-600/25 border border-emerald-600'
+                      : 'bg-white text-slate-700 border border-slate-200/90 shadow-sm hover:border-emerald-300 hover:text-emerald-800'
+                  }`}
+                >
+                  <FileBarChart2 className={`h-4 w-4 ${isReportesActive ? 'text-white' : 'text-indigo-600'}`} />
+                  <span>Reportes y Control</span>
+                  <ChevronDown className="h-3.5 w-3.5 opacity-80" />
+                </button>
+
+                {openDropdown === 'reportes' && (
+                  <div className="absolute right-0 top-full z-40 mt-2 w-64 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-2xl space-y-0.5">
+                    {[
+                      { id: 'bitacoras', label: 'Bitácora de Precios y Costos', icon: History },
+                      { id: 'reportes', label: 'Reportes Inventario / Ventas', icon: FileBarChart2 },
+                      { id: 'hacienda', label: 'Monitor Hacienda v4.4', icon: FileCheck2 },
+                      { id: 'config', label: 'Configuración General', icon: Settings2 },
+                    ].map((item) => {
+                      const Icon = item.icon;
+                      const active = activeTab === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => selectTab(item.id)}
+                          className={`flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-bold transition ${
+                            active
+                              ? 'bg-emerald-50 text-emerald-800'
+                              : 'text-slate-700 hover:bg-slate-50 hover:text-slate-900'
+                          }`}
+                        >
+                          <Icon className={`h-4 w-4 ${active ? 'text-emerald-600' : 'text-slate-400'}`} />
+                          <span>{item.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -219,22 +362,29 @@ function PosNuevoShell() {
         {activeTab === 'config' && <HaciendaConfigModule />}
       </main>
 
-      {/* Mobile Bottom Navigation Bar (100% Mobile-First) */}
+      {/* Mobile Bottom Navigation Bar */}
       <nav className="fixed bottom-0 left-0 right-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur lg:hidden">
-        <div className="flex items-center justify-around px-1 py-1.5 overflow-x-auto">
-          {NAV_ITEMS.map((item) => {
+        <div className="grid grid-cols-6 gap-0.5 px-1 py-1.5">
+          {[
+            { id: 'pos', label: 'POS', icon: ShoppingCart },
+            { id: 'clientes', label: 'Clientes', icon: Users },
+            { id: 'compras', label: 'Compras', icon: FileCode2 },
+            { id: 'cierre', label: 'Cierre', icon: Calculator },
+            { id: 'catalogo', label: 'Invent.', icon: Package },
+            { id: 'reportes', label: 'Reportes', icon: FileBarChart2 },
+          ].map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
             return (
               <button
                 key={item.id}
-                onClick={() => setActiveTab(item.id)}
-                className={`flex flex-col items-center gap-0.5 rounded-xl px-2 py-1 text-[10px] font-bold transition ${
+                onClick={() => selectTab(item.id)}
+                className={`flex flex-col items-center gap-0.5 rounded-xl py-1 text-[10px] font-bold transition ${
                   isActive ? 'text-emerald-700 bg-emerald-50' : 'text-slate-500'
                 }`}
               >
                 <Icon className="h-4 w-4" />
-                <span>{item.short}</span>
+                <span className="truncate">{item.label}</span>
               </button>
             );
           })}
@@ -255,8 +405,8 @@ function PosNuevoShell() {
                 </h3>
                 <p className="mt-1 text-xs text-slate-600 leading-relaxed">
                   Esta acción dejará en <strong>0</strong> los precios, costos, existencias, consecutivos v4.4,
-                  preventas, ventas, cierres y compras <strong>solo dentro del Sandbox</strong>. Tu POS actual de
-                  producción no se verá afectado.
+                  preventas, ventas, cierres y compras <strong>solo dentro del Sandbox</strong>. Tu POS Clásico no se
+                  verá afectado.
                 </p>
               </div>
             </div>

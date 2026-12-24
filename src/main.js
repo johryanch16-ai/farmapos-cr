@@ -48,7 +48,7 @@ function saveToStorage(key, data) {
 
 // Estado global de la aplicación POS
 const state = {
-  currentView: 'pos', // 'pos' | 'proveeduria' | 'clientes' | 'analisis'
+  currentView: 'pos-nuevo', // 'pos-nuevo' (por defecto) | 'pos' | 'proveeduria' | 'clientes' | 'analisis'
   productos: loadFromStorage(STORAGE_KEYS.PRODUCTOS, PRODUCTOS_DB),
   clientes: loadFromStorage(STORAGE_KEYS.CLIENTES, CLIENTES_DB),
   proveedores: loadFromStorage(STORAGE_KEYS.PROVEEDORES, PROVEEDORES_DB),
@@ -192,7 +192,17 @@ function switchView(viewName) {
   if (targetSection) targetSection.classList.add('active');
 
   document.querySelectorAll('.nav-module-tab').forEach(btn => {
-    btn.classList.toggle('active', btn.getAttribute('data-view') === viewName);
+    const targetView = btn.getAttribute('data-view');
+    const isActive =
+      targetView === viewName ||
+      (targetView === 'pos' && ['proveeduria', 'clientes', 'analisis'].includes(viewName));
+    btn.classList.toggle('active', isActive);
+  });
+
+  // Mostrar pestañas secundarias clásicas únicamente al usar el POS Clásico
+  const isClassicMode = viewName !== 'pos-nuevo';
+  document.querySelectorAll('.classic-only-tab').forEach(btn => {
+    btn.style.display = isClassicMode ? 'inline-flex' : 'none';
   });
 
   updateGlobalShortageBadges();
@@ -2144,6 +2154,9 @@ document.addEventListener('DOMContentLoaded', () => {
   setupKeyboardShortcuts();
   populateProveeduriaSelects();
   populateProvinciasCantonesDistritos('1', '02', 'San Rafael');
+
+  // Abrir por defecto el Punto de Venta Nuevo (v4.4)
+  switchView('pos-nuevo');
 
   setInterval(() => {
     const clock = document.getElementById('live-clock');

@@ -2221,3 +2221,72 @@ body {
     transform: translateY(0);
   }
 }
+
+/* ---------------- Controlador Segmentado Dual POS (Clásico vs Nuevo v4.4) ---------------- */
+.dual-pos-segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 14px;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.05);
+}
+
+.dual-pos-classic-btn {
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  color: #475569 !important;
+  font-weight: 700 !important;
+  border-radius: 10px !important;
+  padding: 7px 14px !important;
+  transition: all 0.2s ease !important;
+}
+
+.dual-pos-classic-btn:hover {
+  background: #ffffff !important;
+  color: #0f172a !important;
+}
+
+.dual-pos-classic-btn.active {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  border-color: #cbd5e1 !important;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08) !important;
+}
+
+.dual-pos-nuevo-btn {
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  color: #047857 !important;
+  font-weight: 800 !important;
+  border-radius: 10px !important;
+  padding: 7px 14px !important;
+  transition: all 0.2s ease !important;
+}
+
+.dual-pos-nuevo-btn:hover {
+  background: #ecfdf5 !important;
+}
+
+.dual-pos-nuevo-btn.active {
+  background: linear-gradient(135deg, #059669 0%, #10b981 100%) !important;
+  color: #ffffff !important;
+  border-color: #047857 !important;
+  box-shadow: 0 4px 14px rgba(16, 185, 129, 0.35) !important;
+}
+
+.dual-pos-v44-badge {
+  background: rgba(5, 150, 105, 0.14);
+  color: #047857;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 999px;
+}
+
+.dual-pos-nuevo-btn.active .dual-pos-v44-badge {
+  background: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+}
