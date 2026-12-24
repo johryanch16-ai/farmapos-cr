@@ -20,6 +20,13 @@ import {
   X,
   Save,
   ArrowUpRight,
+  PanelLeftClose,
+  PanelLeftOpen,
+  PanelRightClose,
+  PanelRightOpen,
+  FolderKanban,
+  Truck,
+  User,
 } from 'lucide-react';
 import { usePosNuevo } from '../store/PosNuevoContext';
 import {
@@ -45,10 +52,16 @@ export default function PosTerminalModule({ onNavigate }) {
 
   const [subTab, setSubTab] = useState('terminal'); // 'terminal' | 'preventas'
   const [search, setSearch] = useState('');
-  const [categoriaFilter, setCategoriaFilter] = useState('Todas');
+  const [categoriaFilter, setCategoriaFilter] = useState('');
+  const [catPopoverOpen, setCatPopoverOpen] = useState(false);
+  const [leftPanelOpen, setLeftPanelOpen] = useState(true);
+  const [rightPanelOpen, setRightPanelOpen] = useState(true);
   const [listaPrecio, setListaPrecio] = useState('detalle'); // 'detalle' | 'mayorista' | 'especial'
-  const [tipoDocumento, setTipoDocumento] = useState('04'); // '04' TE | '01' FE
+  const [tipoDocumento, setTipoDocumento] = useState('04'); // '04' TE por defecto | '01' FE
   const [medioPago, setMedioPago] = useState('01');
+  const [esExpress, setEsExpress] = useState(false);
+  const [vendedor, setVendedor] = useState('Cajero Principal');
+  const [mensajero, setMensajero] = useState('');
   const [cart, setCart] = useState([]);
   const [activePreventaId, setActivePreventaId] = useState(null);
   const [clienteRefPreventa, setClienteRefPreventa] = useState('');
@@ -125,14 +138,15 @@ export default function PosTerminalModule({ onNavigate }) {
   };
 
   const categorias = useMemo(() => {
-    const set = new Set(data.productos.map((p) => p.categoria || 'General'));
-    return ['Todas', ...Array.from(set)];
-  }, [data.productos]);
+    const set = new Set([...(data.categorias || []), ...data.productos.map((p) => p.categoria || 'General')]);
+    return Array.from(set).filter(Boolean);
+  }, [data.categorias, data.productos]);
 
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();
+    if (!q && !categoriaFilter) return [];
     return data.productos.filter((p) => {
-      const catOk = categoriaFilter === 'Todas' || p.categoria === categoriaFilter;
+      const catOk = !categoriaFilter || p.categoria === categoriaFilter;
       if (!catOk) return false;
       if (!q) return true;
       return (
@@ -254,7 +268,9 @@ export default function PosTerminalModule({ onNavigate }) {
       return;
     }
     await createPreventa({
-      vendedor: 'Terminal Móvil / Mostrador',
+      vendedor: vendedor.trim() || 'Terminal Móvil / Mostrador',
+      esExpress,
+      mensajero: esExpress ? mensajero.trim() : '',
       clienteReferencia: clienteRefPreventa.trim() || receptor.nombre.trim() || 'Cliente Mostrador',
       listaPrecio,
       tipoDocumento,
@@ -263,6 +279,9 @@ export default function PosTerminalModule({ onNavigate }) {
     setCart([]);
     setClienteRefPreventa('');
     setActivePreventaId(null);
+    setEsExpress(false);
+    setMensajero('');
+    setTipoDocumento('04');
     setMobileCartOpen(false);
   };
 
@@ -291,12 +310,18 @@ export default function PosTerminalModule({ onNavigate }) {
       receptor: tipoDocumento === '01' ? receptor : null,
       medioPago,
       listaPrecio,
+      esExpress,
+      vendedor: vendedor.trim() || 'Cajero Principal',
+      mensajero: esExpress ? mensajero.trim() : '',
       items: cartLines,
       preventaId: activePreventaId,
     });
 
     setCart([]);
     setActivePreventaId(null);
+    setEsExpress(false);
+    setMensajero('');
+    setTipoDocumento('04');
     setMobileCartOpen(false);
     if (doc) setPreviewDoc(doc);
   };
@@ -349,8 +374,35 @@ export default function PosTerminalModule({ onNavigate }) {
           </button>
         </div>
 
-        {/* Lista de precios selector + Configurar Listas */}
+        {/* Lista de precios selector + Panel Toggles + Configurar Listas */}
         <div className="flex flex-wrap items-center gap-2">
+          {subTab === 'terminal' && (
+            <div className="hidden lg:inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
+              <button
+                type="button"
+                onClick={() => setLeftPanelOpen((v) => !v)}
+                className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold transition ${
+                  leftPanelOpen ? 'bg-slate-100 text-slate-800' : 'text-slate-400 hover:text-slate-700'
+                }`}
+                title={leftPanelOpen ? 'Ocultar panel izquierdo (Búsqueda)' : 'Mostrar panel izquierdo (Búsqueda)'}
+              >
+                {leftPanelOpen ? <PanelLeftClose className="h-3.5 w-3.5" /> : <PanelLeftOpen className="h-3.5 w-3.5" />}
+                <span>Izq.</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setRightPanelOpen((v) => !v)}
+                className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold transition ${
+                  rightPanelOpen ? 'bg-slate-100 text-slate-800' : 'text-slate-400 hover:text-slate-700'
+                }`}
+                title={rightPanelOpen ? 'Ocultar panel derecho (Facturación)' : 'Mostrar panel derecho (Facturación)'}
+              >
+                {rightPanelOpen ? <PanelRightClose className="h-3.5 w-3.5" /> : <PanelRightOpen className="h-3.5 w-3.5" />}
+                <span>Der.</span>
+              </button>
+            </div>
+          )}
+
           <span className="text-xs font-bold text-slate-600">Lista:</span>
           <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
             {listasPrecios.map((lp) => (
@@ -454,102 +506,153 @@ export default function PosTerminalModule({ onNavigate }) {
           )}
         </div>
       ) : (
-        /* Terminal Dual: Catalog (Left) + Checkout Panel (Right / Mobile Drawer) */
+        /* Terminal Dual: Clean Search + Compact Category Selector (Left) + Checkout Panel (Right) */
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-          {/* Left: Product Search & Cards */}
-          <div className="lg:col-span-7 space-y-3">
-            <div className="pn-card p-3.5 space-y-3">
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                <input
-                  type="text"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Buscar por nombre, código o CAByS (13 dígitos)..."
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-4 text-sm text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none"
-                />
-              </div>
-              <div className="flex gap-1.5 overflow-x-auto pb-1">
-                {categorias.map((cat) => (
-                  <button
-                    key={cat}
-                    onClick={() => setCategoriaFilter(cat)}
-                    className={`whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
-                      categoriaFilter === cat
-                        ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-sm shadow-emerald-600/25'
-                        : 'border border-slate-200 bg-white text-slate-600 hover:border-emerald-300 hover:text-emerald-700'
-                    }`}
-                  >
-                    {cat}
-                  </button>
-                ))}
-              </div>
-            </div>
+          {/* Left: Clean Search Bar + Compact Categories Dropdown (No fixed product card grid) */}
+          {leftPanelOpen && (
+            <div className={`${rightPanelOpen ? 'lg:col-span-6' : 'lg:col-span-12'} space-y-3`}>
+              <div className="pn-card p-4 space-y-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="relative flex-1 min-w-[200px]">
+                    <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                    <input
+                      type="text"
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                      placeholder="Buscar artículo por nombre, código o CAByS (13 dígitos)..."
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-4 text-sm text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none"
+                    />
+                  </div>
 
-            {/* Product Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {filteredProducts.map((prod) => {
-                const price = prod.precios?.[listaPrecio] ?? prod.precios?.detalle ?? 0;
-                const stockTotal = Number(prod.stockSucursal) + Number(prod.stockBodega);
-                return (
-                  <button
-                    key={prod.id}
-                    type="button"
-                    onClick={() => addToCart(prod)}
-                    className="pn-product-card p-4 text-left flex flex-col justify-between gap-2.5 group"
-                  >
-                    <div>
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-bold text-slate-600">
-                          {prod.codigo}
-                        </span>
-                        <span
-                          className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${
-                            Number(prod.stockSucursal || 0) <= 0
-                              ? 'border-rose-200 bg-rose-50 text-rose-700'
-                              : Number(prod.stockSucursal || 0) <= Number(prod.alertaStockMinimo ?? 15)
-                              ? 'border-amber-200 bg-amber-50 text-amber-800'
-                              : 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                          }`}
-                        >
-                          Suc: {prod.stockSucursal} • Bod: {prod.stockBodega}
-                        </span>
-                      </div>
-                      <h4 className="mt-2 text-sm font-extrabold text-slate-900 leading-snug group-hover:text-emerald-800 transition-colors">
-                        {prod.descripcion}
-                      </h4>
-                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10px] text-slate-500">
-                        <span className="rounded-md bg-teal-50 border border-teal-100 px-1.5 py-0.5 font-semibold text-teal-700">
-                          {prod.categoria}
-                        </span>
-                        <span className="font-mono text-slate-400">CAByS: {prod.cabys}</span>
-                        <span className="rounded-md bg-indigo-50 border border-indigo-100 px-1.5 py-0.5 font-bold text-indigo-700">
-                          IVA {prod.tarifaIva}%
-                        </span>
-                      </div>
-                    </div>
-                    <div className="flex items-end justify-between border-t border-slate-100 pt-2.5">
-                      <div>
-                        <div className="text-[10px] uppercase font-bold tracking-wide text-slate-400">
-                          Precio {activeListaObj?.nombre || listaPrecio}
+                  {/* Compact Categories Dropdown Popover */}
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() => setCatPopoverOpen((v) => !v)}
+                      className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2.5 text-xs font-bold transition ${
+                        categoriaFilter
+                          ? 'border-emerald-500 bg-emerald-50 text-emerald-800 shadow-sm'
+                          : 'border-slate-200 bg-white text-slate-700 hover:border-emerald-300'
+                      }`}
+                    >
+                      <FolderKanban className="h-4 w-4 text-emerald-600" />
+                      <span>{categoriaFilter || 'Categorías'}</span>
+                    </button>
+
+                    {catPopoverOpen && (
+                      <div className="absolute right-0 top-full z-30 mt-1.5 w-60 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl space-y-1">
+                        <div className="flex items-center justify-between px-2 py-1 border-b border-slate-100">
+                          <span className="text-[11px] font-extrabold uppercase text-slate-500">Categorías</span>
+                          {categoriaFilter && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCategoriaFilter('');
+                                setCatPopoverOpen(false);
+                              }}
+                              className="text-[10px] font-bold text-rose-600 hover:underline"
+                            >
+                              Limpiar
+                            </button>
+                          )}
                         </div>
-                        <div className="text-lg font-extrabold text-emerald-700">{formatCRC(price)}</div>
+                        <div className="max-h-56 overflow-y-auto space-y-0.5">
+                          {categorias.map((cat) => (
+                            <button
+                              key={cat}
+                              type="button"
+                              onClick={() => {
+                                setCategoriaFilter(cat);
+                                setCatPopoverOpen(false);
+                              }}
+                              className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold transition ${
+                                categoriaFilter === cat
+                                  ? 'bg-emerald-600 text-white'
+                                  : 'text-slate-700 hover:bg-emerald-50 hover:text-emerald-800'
+                              }`}
+                            >
+                              <span>{cat}</span>
+                              <span
+                                className={`text-[10px] font-mono ${
+                                  categoriaFilter === cat ? 'text-emerald-100' : 'text-slate-400'
+                                }`}
+                              >
+                                {data.productos.filter((p) => p.categoria === cat).length}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
                       </div>
-                      <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-sm shadow-emerald-600/25 group-hover:scale-105 transition">
-                        <Plus className="h-4 w-4" />
-                      </span>
-                    </div>
-                    {stockTotal === 0 && (
-                      <div className="text-[10px] font-semibold text-rose-600">Sin existencias (Modo pruebas)</div>
                     )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+                  </div>
+                </div>
 
-          {/* Right: Checkout & Preventa Panel (visible on desktop, collapsible on mobile) */}
-          <div className={`lg:col-span-5 ${mobileCartOpen ? 'block' : 'hidden lg:block'}`}>
+                {/* Clean compact search results list (only shown when searching or category selected) */}
+                {filteredProducts.length > 0 ? (
+                  <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white max-h-[460px] overflow-y-auto">
+                    {filteredProducts.map((prod) => {
+                      const price = prod.precios?.[listaPrecio] ?? prod.precios?.detalle ?? 0;
+                      return (
+                        <button
+                          key={prod.id}
+                          type="button"
+                          onClick={() => addToCart(prod)}
+                          className="flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left hover:bg-emerald-50/70 transition"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2">
+                              <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-600">
+                                {prod.codigo}
+                              </span>
+                              <span className="truncate text-xs font-bold text-slate-900">{prod.descripcion}</span>
+                            </div>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[10px] text-slate-500">
+                              <span>{prod.categoria}</span>
+                              <span className="font-mono">CAByS: {prod.cabys}</span>
+                              <span
+                                className={`font-bold ${
+                                  Number(prod.stockSucursal || 0) <= Number(prod.alertaStockMinimo ?? 15)
+                                    ? 'text-amber-700'
+                                    : 'text-emerald-700'
+                                }`}
+                              >
+                                Suc: {prod.stockSucursal} • Bod: {prod.stockBodega}
+                              </span>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2.5 shrink-0">
+                            <div className="text-right">
+                              <div className="text-xs font-extrabold font-mono text-emerald-700">{formatCRC(price)}</div>
+                              <div className="text-[10px] text-slate-400">IVA {prod.tarifaIva}%</div>
+                            </div>
+                            <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-600 text-white shadow-sm">
+                              <Plus className="h-3.5 w-3.5" />
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/60 px-4 py-8 text-center">
+                    <Search className="mx-auto mb-2 h-7 w-7 text-slate-300" />
+                    <p className="text-xs font-bold text-slate-600">
+                      {search.trim() || categoriaFilter
+                        ? 'No se encontraron productos con ese criterio.'
+                        : 'Escribe en el buscador o elige una categoría para agregar artículos a la venta.'}
+                    </p>
+                    <p className="mt-1 text-[11px] text-slate-400">
+                      Vista despejada centrada en facturación rápida ({data.productos.length} productos disponibles en catálogo).
+                    </p>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Right: Checkout & Preventa Panel (collapsible on desktop, toggleable on mobile) */}
+          {rightPanelOpen && (
+            <div className={`${leftPanelOpen ? 'lg:col-span-6' : 'lg:col-span-12'} ${mobileCartOpen ? 'block' : 'hidden lg:block'}`}>
             <div className="pn-card p-4 space-y-4 sticky top-4">
               {isOfflineMode && (
                 <div className="flex items-center gap-2 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs font-semibold text-amber-800">
@@ -580,6 +683,47 @@ export default function PosTerminalModule({ onNavigate }) {
                 >
                   Factura Electrónica (01)
                 </button>
+              </div>
+
+              {/* Vendedor + Express (Domicilio) + Mensajero */}
+              <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-2.5 space-y-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 items-center">
+                  <div className="relative">
+                    <User className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                    <input
+                      type="text"
+                      placeholder="Vendedor"
+                      value={vendedor}
+                      onChange={(e) => setVendedor(e.target.value)}
+                      className="w-full rounded-lg border border-slate-200 bg-white py-1.5 pl-8 pr-2.5 text-xs font-semibold text-slate-800"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setEsExpress((v) => !v)}
+                    className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-extrabold transition ${
+                      esExpress
+                        ? 'border-emerald-500 bg-emerald-600 text-white shadow-sm'
+                        : 'border-slate-200 bg-white text-slate-600 hover:border-emerald-300'
+                    }`}
+                  >
+                    <Truck className="h-3.5 w-3.5" />
+                    <span>{esExpress ? 'Express (Domicilio) ✓' : 'Marcar Express (Domicilio)'}</span>
+                  </button>
+                </div>
+
+                {esExpress && (
+                  <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 px-2.5 py-1.5">
+                    <Truck className="h-4 w-4 text-emerald-700 shrink-0" />
+                    <input
+                      type="text"
+                      placeholder="Asignar Mensajero (nombre o moto)..."
+                      value={mensajero}
+                      onChange={(e) => setMensajero(e.target.value)}
+                      className="w-full bg-white rounded-lg border border-emerald-300 px-2.5 py-1 text-xs font-semibold text-slate-900"
+                    />
+                  </div>
+                )}
               </div>
 
               {/* Selector rápido de Clientes Guardados */}
@@ -955,6 +1099,7 @@ export default function PosTerminalModule({ onNavigate }) {
               </div>
             </div>
           </div>
+          )}
         </div>
       )}
 

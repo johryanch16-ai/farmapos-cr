@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useState, useCallback } fr
 import {
   createSeedState,
   createZeroedState,
+  DEFAULT_CATEGORIAS,
   DEFAULT_CLIENTES,
   DEFAULT_LISTAS_PRECIOS,
 } from '../data/seedData';
@@ -35,10 +36,18 @@ function loadPersistedState() {
     }
     return {
       ...parsed,
+      emisor: {
+        baseCostoCalculo: 'promedio',
+        nivelesPrecioActivos: 3,
+        ...parsed.emisor,
+      },
       productos: parsed.productos.map((p) => ({
         ...p,
+        costoPromedio: p.costoPromedio !== undefined ? Number(p.costoPromedio) : Number(p.costoActual) || 0,
+        ultimoCosto: p.ultimoCosto !== undefined ? Number(p.ultimoCosto) : Number(p.costoActual) || 0,
         alertaStockMinimo: p.alertaStockMinimo !== undefined ? Number(p.alertaStockMinimo) : 15,
       })),
+      categorias: Array.isArray(parsed.categorias) ? parsed.categorias : [...DEFAULT_CATEGORIAS],
       clientes: Array.isArray(parsed.clientes)
         ? parsed.clientes.map((c) => ({
             ...c,
@@ -52,6 +61,12 @@ function loadPersistedState() {
       listasPrecios: Array.isArray(parsed.listasPrecios)
         ? parsed.listasPrecios
         : structuredClone(DEFAULT_LISTAS_PRECIOS),
+      compras: Array.isArray(parsed.compras) ? parsed.compras : [],
+      ajustesInventario: Array.isArray(parsed.ajustesInventario) ? parsed.ajustesInventario : [],
+      tomasFisicas: Array.isArray(parsed.tomasFisicas) ? parsed.tomasFisicas : [],
+      kardex: Array.isArray(parsed.kardex) ? parsed.kardex : [],
+      bitacoraCostos: Array.isArray(parsed.bitacoraCostos) ? parsed.bitacoraCostos : [],
+      bitacoraPrecios: Array.isArray(parsed.bitacoraPrecios) ? parsed.bitacoraPrecios : [],
     };
   } catch {
     return createSeedState();
@@ -385,23 +400,68 @@ export function PosNuevoProvider({ children }) {
       setData((prev) => {
         const umbral = Number(prev.emisor.umbralAlertaVariacionPct) || 5;
         let nextAlerts = prev.alertasCorreo;
+        let nextBitacoraCostos = [...(prev.bitacoraCostos || [])];
+        let nextBitacoraPrecios = [...(prev.bitacoraPrecios || [])];
+        const nowIso = new Date().toISOString();
 
         const productos = prev.productos.map((p) => {
           if (p.id !== productId) return p;
 
           const newCosto = updates.costoActual !== undefined ? Number(updates.costoActual) : p.costoActual;
           const newDetalle = updates.precios?.detalle !== undefined ? Number(updates.precios.detalle) : p.precios.detalle;
+          const newMayorista = updates.precios?.mayorista !== undefined ? Number(updates.precios.mayorista) : p.precios.mayorista;
+          const newEspecial = updates.precios?.especial !== undefined ? Number(updates.precios.especial) : p.precios.especial;
 
-          const costoVarPct = p.costoActual > 0 ? Math.abs(((newCosto - p.costoActual) / p.costoActual) * 100) : 0;
-          const precioVarPct = p.precios.detalle > 0 ? Math.abs(((newDetalle - p.precios.detalle) / p.precios.detalle) * 100) : 0;
+          const costoVarPct = p.costoActual > 0 ? ((newCosto - p.costoActual) / p.costoActual) * 100 : 0;
+          const precioVarPct = p.precios.detalle > 0 ? ((newDetalle - p.precios.detalle) / p.precios.detalle) * 100 : 0;
 
-          if (costoVarPct >= umbral || precioVarPct >= umbral) {
-            const detalles = [];
-            if (costoVarPct >= umbral) {
-              detalles.push(`Costo varió ${((newCosto - p.costoActual) / p.costoActual * 100).toFixed(1)}% (de ₡${p.costoActual} a ₡${newCosto})`);
+          if (newCosto !== p.costoActual) {
+            nextBitacoraCostos.unshift({
+              id: `BC-${Date.now()}-${Math.floor(Math.random() * 999)}`,
+              fecha: nowIso,
+              productId: p.id,
+              codigo: p.codigo,
+              producto: p.descripcion,
+              valorAnterior: p.costoActual,
+              valorNuevo: newCosto,
+              diferencia: newCosto - p.costoActual,
+              variacionPct: costoVarPct,
+              usuario: updates.usuario || 'Administración',
+              origen: updates.proveedorNota || 'Monitor de Costos',
+            });
+          }
+
+          [
+            { key: 'Detalle', oldV: p.precios.detalle, newV: newDetalle },
+            { key: 'Mayorista', oldV: p.precios.mayorista, newV: newMayorista },
+            { key: 'Especial', oldV: p.precios.especial, newV: newEspecial },
+          ].forEach((entry) => {
+            if (entry.newV !== entry.oldV) {
+              const vPct = entry.oldV > 0 ? ((entry.newV - entry.oldV) / entry.oldV) * 100 : 0;
+              nextBitacoraPrecios.unshift({
+                id: `BP-${Date.now()}-${Math.floor(Math.random() * 999)}`,
+                fecha: nowIso,
+                productId: p.id,
+                codigo: p.codigo,
+                producto: p.descripcion,
+                lista: entry.key,
+                valorAnterior: entry.oldV,
+                valorNuevo: entry.newV,
+                diferencia: entry.newV - entry.oldV,
+                variacionPct: vPct,
+                usuario: updates.usuario || 'Administración',
+                origen: `Monitor (${entry.key})`,
+              });
             }
-            if (precioVarPct >= umbral) {
-              detalles.push(`Precio Detalle varió ${((newDetalle - p.precios.detalle) / p.precios.detalle * 100).toFixed(1)}% (de ₡${p.precios.detalle} a ₡${newDetalle})`);
+          });
+
+          if (Math.abs(costoVarPct) >= umbral || Math.abs(precioVarPct) >= umbral) {
+            const detalles = [];
+            if (Math.abs(costoVarPct) >= umbral) {
+              detalles.push(`Costo varió ${costoVarPct.toFixed(1)}% (de ₡${p.costoActual} a ₡${newCosto})`);
+            }
+            if (Math.abs(precioVarPct) >= umbral) {
+              detalles.push(`Precio Detalle varió ${precioVarPct.toFixed(1)}% (de ₡${p.precios.detalle} a ₡${newDetalle})`);
             }
             triggeredAlertText = `${p.descripcion}: ${detalles.join(' | ')}`;
             nextAlerts = logEmailAlert(nextAlerts, {
@@ -417,7 +477,7 @@ export function PosNuevoProvider({ children }) {
             ? [
                 ...p.historialCostos,
                 {
-                  fecha: new Date().toISOString().slice(0, 10),
+                  fecha: nowIso.slice(0, 10),
                   costo: newCosto,
                   proveedor: updates.proveedorNota || 'Actualización Manual',
                 },
@@ -428,6 +488,8 @@ export function PosNuevoProvider({ children }) {
             ...p,
             costoAnterior: costoChanged ? p.costoActual : p.costoAnterior,
             costoActual: newCosto,
+            ultimoCosto: costoChanged ? newCosto : p.ultimoCosto ?? newCosto,
+            costoPromedio: costoChanged ? Math.round(((p.costoPromedio || p.costoActual || newCosto) + newCosto) / 2) : p.costoPromedio ?? newCosto,
             precioCompetencia: updates.precioCompetencia !== undefined ? Number(updates.precioCompetencia) : p.precioCompetencia,
             precios: { ...p.precios, ...(updates.precios || {}) },
             descuentoMaxAutorizado:
@@ -437,7 +499,13 @@ export function PosNuevoProvider({ children }) {
           };
         });
 
-        return { ...prev, productos, alertasCorreo: nextAlerts };
+        return {
+          ...prev,
+          productos,
+          alertasCorreo: nextAlerts,
+          bitacoraCostos: nextBitacoraCostos,
+          bitacoraPrecios: nextBitacoraPrecios,
+        };
       });
 
       if (triggeredAlertText) {
@@ -479,9 +547,9 @@ export function PosNuevoProvider({ children }) {
     }));
   }, []);
 
-  // 6. Emit Electronic Document v4.4 (TE 04 / FE 01) — supports Online & Mobile Offline Contingency
+  // 6. Emit Electronic Document v4.4 (TE 04 / FE 01) — supports Online & Mobile Offline Contingency + Express/Mensajero + Kardex
   const emitirComprobante = useCallback(
-    async ({ tipoDocumento, receptor, medioPago, listaPrecio, items, preventaId }) => {
+    async ({ tipoDocumento, receptor, medioPago, listaPrecio, items, preventaId, esExpress = false, vendedor = 'Cajero Principal', mensajero = '' }) => {
       let createdDoc = null;
       setData((prev) => {
         const nextNum = (Number(prev.emisor.consecutivos[tipoDocumento]) || 0) + 1;
@@ -509,6 +577,9 @@ export function PosNuevoProvider({ children }) {
           receptor: tipoDocumento === '01' ? receptor : null,
           medioPago,
           listaPrecio,
+          esExpress: Boolean(esExpress),
+          vendedor: vendedor || 'Cajero Principal',
+          mensajero: esExpress ? mensajero || '' : '',
           items,
           subtotalBruto,
           totalDescuentos,
@@ -523,13 +594,30 @@ export function PosNuevoProvider({ children }) {
           origenOffline: isOfflineMode,
         };
 
-        // Deduct stock & increment sales volume
+        const nextKardex = [...(prev.kardex || [])];
+        // Deduct stock & increment sales volume + log Kardex
         const productos = prev.productos.map((p) => {
           const sold = items.find((it) => it.id === p.id);
           if (!sold) return p;
+          const nuevoStock = Math.max(0, Number(p.stockSucursal) - Number(sold.cantidad));
+          nextKardex.unshift({
+            id: `KDX-${Date.now()}-${Math.floor(Math.random() * 999)}`,
+            fecha: createdDoc.fecha,
+            tipo: 'VENTA',
+            documento: consecutivo,
+            bodega: 'Sucursal',
+            productId: p.id,
+            codigo: p.codigo,
+            producto: p.descripcion,
+            cantidad: -Number(sold.cantidad),
+            costoUnitario: Number(p.costoActual) || 0,
+            costoTotal: (Number(p.costoActual) || 0) * Number(sold.cantidad),
+            saldoResultante: nuevoStock,
+            usuario: vendedor || 'Cajero Principal',
+          });
           return {
             ...p,
-            stockSucursal: Math.max(0, Number(p.stockSucursal) - Number(sold.cantidad)),
+            stockSucursal: nuevoStock,
             ventas90Dias: Number(p.ventas90Dias) + Number(sold.cantidad),
           };
         });
@@ -564,6 +652,7 @@ export function PosNuevoProvider({ children }) {
           productos,
           clientes: nextClientes,
           preventas,
+          kardex: nextKardex,
           ventas: [createdDoc, ...prev.ventas],
           emisor: {
             ...prev.emisor,
@@ -958,6 +1047,434 @@ export function PosNuevoProvider({ children }) {
     [notify]
   );
 
+  // 15. Categorías personalizables (creadas desde Pedidos u otros módulos)
+  const addCategoria = useCallback(
+    (nombre) => {
+      const clean = String(nombre || '').trim();
+      if (!clean) return;
+      setData((prev) => {
+        const list = prev.categorias || [];
+        if (list.some((c) => c.toLowerCase() === clean.toLowerCase())) return prev;
+        return { ...prev, categorias: [...list, clean] };
+      });
+      notify(`Categoría "${clean}" agregada.`, 'success');
+    },
+    [notify]
+  );
+
+  const deleteCategoria = useCallback(
+    (nombre) => {
+      setData((prev) => ({
+        ...prev,
+        categorias: (prev.categorias || []).filter((c) => c !== nombre),
+      }));
+      notify(`Categoría "${nombre}" eliminada.`, 'info');
+    },
+    [notify]
+  );
+
+  // 16. Aplicar Compra (Manual o desde XML v4.4) con actualización de costos, listas de precios, Kardex, bitácoras y alertas
+  const applyPurchaseAndUpdateCatalog = useCallback(
+    ({
+      proveedorNombre,
+      proveedorCedula = '',
+      clave = '',
+      consecutivo = '',
+      fechaEmision = new Date().toISOString(),
+      moneda = 'CRC',
+      bodegaDestino = 'Bodega',
+      origen = 'Compra Manual',
+      usuario = 'Compras / Administración',
+      lineas = [],
+    }) => {
+      if (!lineas.length) return null;
+      const compraId = `CMP-${Date.now().toString().slice(-5)}`;
+      let alertItems = [];
+
+      setData((prev) => {
+        const baseCosto = prev.emisor.baseCostoCalculo || 'promedio';
+        const umbral = Number(prev.emisor.umbralAlertaVariacionPct) || 5;
+        let nextProducts = [...prev.productos];
+        const nextKardex = [...(prev.kardex || [])];
+        const nextBitacoraCostos = [...(prev.bitacoraCostos || [])];
+        const nextBitacoraPrecios = [...(prev.bitacoraPrecios || [])];
+        let nextCategorias = [...(prev.categorias || [])];
+        const nowIso = new Date().toISOString();
+
+        lineas.forEach((ln, idx) => {
+          const qty = Math.max(0, Number(ln.cantidad) || 0);
+          const newUnitCost = Math.max(0, Number(ln.costoUnitario) || 0);
+          const cat = String(ln.categoria || 'General').trim() || 'General';
+          if (!nextCategorias.some((c) => c.toLowerCase() === cat.toLowerCase())) {
+            nextCategorias.push(cat);
+          }
+
+          let existingIdx = ln.matchedProductId
+            ? nextProducts.findIndex((p) => p.id === ln.matchedProductId)
+            : nextProducts.findIndex(
+                (p) => ln.codigo && p.codigo.toLowerCase() === String(ln.codigo).toLowerCase()
+              );
+
+          const pDetalle = Number(ln.precioNuevoDetalle ?? ln.precios?.detalle ?? 0);
+          const pMayorista = Number(ln.precioNuevoMayorista ?? ln.precios?.mayorista ?? 0);
+          const pEspecial = Number(ln.precioNuevoEspecial ?? ln.precios?.especial ?? 0);
+
+          if (existingIdx >= 0) {
+            const p = nextProducts[existingIdx];
+            const stockPrevio = (Number(p.stockSucursal) || 0) + (Number(p.stockBodega) || 0);
+            const costoPrevioProm = Number(p.costoPromedio ?? p.costoActual ?? 0);
+            const nuevoPromedio =
+              stockPrevio + qty > 0
+                ? Math.round((stockPrevio * costoPrevioProm + qty * newUnitCost) / (stockPrevio + qty))
+                : newUnitCost;
+            const nuevoUltimo = newUnitCost;
+            const nuevoCostoBase = baseCosto === 'ultimo' ? nuevoUltimo : nuevoPromedio;
+
+            // Bitácora de Costos
+            if (nuevoCostoBase !== p.costoActual) {
+              const varPct = p.costoActual > 0 ? ((nuevoCostoBase - p.costoActual) / p.costoActual) * 100 : 0;
+              nextBitacoraCostos.unshift({
+                id: `BC-${Date.now()}-${idx}`,
+                fecha: nowIso,
+                productId: p.id,
+                codigo: p.codigo,
+                producto: p.descripcion,
+                valorAnterior: p.costoActual,
+                valorNuevo: nuevoCostoBase,
+                diferencia: nuevoCostoBase - p.costoActual,
+                variacionPct: varPct,
+                usuario,
+                origen: `${origen} (${compraId})`,
+              });
+              if (Math.abs(varPct) >= umbral) {
+                alertItems.push(`${p.descripcion}: costo ${varPct > 0 ? '+' : ''}${varPct.toFixed(1)}%`);
+              }
+            }
+
+            // Bitácora de Precios
+            const nextPrecios = {
+              detalle: pDetalle > 0 ? pDetalle : p.precios?.detalle || 0,
+              mayorista: pMayorista > 0 ? pMayorista : p.precios?.mayorista || 0,
+              especial: pEspecial > 0 ? pEspecial : p.precios?.especial || 0,
+            };
+            [
+              { key: 'Detalle', oldV: p.precios?.detalle || 0, newV: nextPrecios.detalle },
+              { key: 'Mayorista', oldV: p.precios?.mayorista || 0, newV: nextPrecios.mayorista },
+              { key: 'Especial', oldV: p.precios?.especial || 0, newV: nextPrecios.especial },
+            ].forEach((pr) => {
+              if (pr.newV !== pr.oldV) {
+                const vPct = pr.oldV > 0 ? ((pr.newV - pr.oldV) / pr.oldV) * 100 : 0;
+                nextBitacoraPrecios.unshift({
+                  id: `BP-${Date.now()}-${idx}-${pr.key}`,
+                  fecha: nowIso,
+                  productId: p.id,
+                  codigo: p.codigo,
+                  producto: p.descripcion,
+                  lista: pr.key,
+                  valorAnterior: pr.oldV,
+                  valorNuevo: pr.newV,
+                  diferencia: pr.newV - pr.oldV,
+                  variacionPct: vPct,
+                  usuario,
+                  origen: `${origen} (${compraId})`,
+                });
+                if (pr.key === 'Detalle' && Math.abs(vPct) >= umbral) {
+                  alertItems.push(`${p.descripcion}: precio Detalle ${vPct > 0 ? '+' : ''}${vPct.toFixed(1)}%`);
+                }
+              }
+            });
+
+            const nextSuc = bodegaDestino === 'Sucursal' ? (Number(p.stockSucursal) || 0) + qty : Number(p.stockSucursal) || 0;
+            const nextBod = bodegaDestino !== 'Sucursal' ? (Number(p.stockBodega) || 0) + qty : Number(p.stockBodega) || 0;
+
+            nextProducts[existingIdx] = {
+              ...p,
+              categoria: cat,
+              costoAnterior: p.costoActual,
+              costoActual: nuevoCostoBase,
+              costoPromedio: nuevoPromedio,
+              ultimoCosto: nuevoUltimo,
+              precios: nextPrecios,
+              stockSucursal: nextSuc,
+              stockBodega: nextBod,
+              historialCostos: [
+                ...(p.historialCostos || []),
+                { fecha: nowIso.slice(0, 10), costo: newUnitCost, proveedor: proveedorNombre || origen },
+              ],
+            };
+
+            nextKardex.unshift({
+              id: `KDX-${Date.now()}-${idx}`,
+              fecha: nowIso,
+              tipo: 'COMPRA',
+              documento: consecutivo || compraId,
+              bodega: bodegaDestino,
+              productId: p.id,
+              codigo: p.codigo,
+              producto: p.descripcion,
+              cantidad: qty,
+              costoUnitario: newUnitCost,
+              costoTotal: qty * newUnitCost,
+              saldoResultante: bodegaDestino === 'Sucursal' ? nextSuc : nextBod,
+              usuario,
+            });
+          } else {
+            // Crear producto nuevo desde la compra / XML
+            const newId = `PN-XML-${Date.now()}-${idx}`;
+            const tarifaIva = Number(ln.tarifaIva ?? 2);
+            const tarifaCode =
+              ln.tarifaIvaCodigo ||
+              (tarifaIva === 0 ? '01' : tarifaIva === 1 ? '02' : tarifaIva === 2 ? '03' : tarifaIva === 4 ? '04' : '08');
+            const newProd = {
+              id: newId,
+              codigo: String(ln.codigo || `SKU-${Date.now().toString().slice(-4)}-${idx}`).trim(),
+              descripcion: String(ln.descripcion || `Artículo ${idx + 1}`).trim(),
+              categoria: cat,
+              cabys: String(ln.cabys || '3526000010100').replace(/\D/g, '').padEnd(13, '0').slice(0, 13),
+              unidad: ln.unidad || 'Unid',
+              impuestoCodigo: '01',
+              tarifaIvaCodigo: tarifaCode,
+              tarifaIva,
+              costoAnterior: newUnitCost,
+              costoActual: newUnitCost,
+              costoPromedio: newUnitCost,
+              ultimoCosto: newUnitCost,
+              precioCompetencia: 0,
+              precios: {
+                detalle: pDetalle > 0 ? pDetalle : Math.round(newUnitCost * 1.45),
+                mayorista: pMayorista > 0 ? pMayorista : Math.round(newUnitCost * 1.25),
+                especial: pEspecial > 0 ? pEspecial : Math.round(newUnitCost * 1.35),
+              },
+              descuentoMaxAutorizado: 10,
+              margenMinimoPct: prev.emisor.margenMinimoGlobalPct || 18,
+              stockSucursal: bodegaDestino === 'Sucursal' ? qty : 0,
+              stockBodega: bodegaDestino !== 'Sucursal' ? qty : 0,
+              alertaStockMinimo: 15,
+              ventas90Dias: 0,
+              exoneracion: { activa: false, tipoDocumento: '04', numeroDocumento: '', institucion: '', fecha: '', porcentaje: 0 },
+              historialCostos: [{ fecha: nowIso.slice(0, 10), costo: newUnitCost, proveedor: proveedorNombre || origen }],
+            };
+            nextProducts = [newProd, ...nextProducts];
+
+            nextKardex.unshift({
+              id: `KDX-${Date.now()}-${idx}`,
+              fecha: nowIso,
+              tipo: 'COMPRA_NUEVO',
+              documento: consecutivo || compraId,
+              bodega: bodegaDestino,
+              productId: newId,
+              codigo: newProd.codigo,
+              producto: newProd.descripcion,
+              cantidad: qty,
+              costoUnitario: newUnitCost,
+              costoTotal: qty * newUnitCost,
+              saldoResultante: qty,
+              usuario,
+            });
+          }
+        });
+
+        let nextAlerts = prev.alertasCorreo;
+        if (alertItems.length > 0) {
+          nextAlerts = logEmailAlert(nextAlerts, {
+            tipo: 'alerta_costo',
+            destinatarios: prev.emisor.correosAlertasCosto,
+            asunto: `⚠️ Alerta Automática (> ${umbral}%) en ${origen} — ${proveedorNombre || compraId}`,
+            resumen: alertItems.join(' | '),
+          });
+        }
+
+        const compraRecord = {
+          id: compraId,
+          fecha: nowIso,
+          fechaEmision,
+          proveedorNombre: proveedorNombre || 'Proveedor General',
+          proveedorCedula,
+          clave,
+          consecutivo: consecutivo || compraId,
+          moneda,
+          bodegaDestino,
+          origen,
+          totalLineas: lineas.length,
+          totalCosto: lineas.reduce((a, l) => a + (Number(l.cantidad) || 0) * (Number(l.costoUnitario) || 0), 0),
+          lineas,
+        };
+
+        return {
+          ...prev,
+          productos: nextProducts,
+          categorias: nextCategorias,
+          compras: [compraRecord, ...(prev.compras || [])],
+          kardex: nextKardex,
+          bitacoraCostos: nextBitacoraCostos,
+          bitacoraPrecios: nextBitacoraPrecios,
+          alertasCorreo: nextAlerts,
+        };
+      });
+
+      if (alertItems.length > 0) {
+        notify(`Compra ${compraId} aplicada + Correo de alerta enviado (${alertItems.length} variación(es) > umbral).`, 'warning');
+      } else {
+        notify(`Compra ${compraId} aplicada: inventario, costos y precios actualizados.`, 'success');
+      }
+      return compraId;
+    },
+    [logEmailAlert, notify]
+  );
+
+  // 17. Ajustes de Inventario (Guardar, Eliminar, Aplicar al Stock y Kardex)
+  const saveAjusteInventario = useCallback(
+    (ajuste) => {
+      const id = ajuste.id || `AJ-${Date.now().toString().slice(-5)}`;
+      const record = {
+        ...ajuste,
+        id,
+        estado: ajuste.estado || 'Borrador',
+        fecha: ajuste.fecha || new Date().toISOString().slice(0, 10),
+      };
+      setData((prev) => {
+        const exists = (prev.ajustesInventario || []).some((a) => a.id === id);
+        const list = exists
+          ? prev.ajustesInventario.map((a) => (a.id === id ? record : a))
+          : [record, ...(prev.ajustesInventario || [])];
+        return { ...prev, ajustesInventario: list };
+      });
+      notify(`Ajuste ${id} guardado (${record.estado}).`, 'success');
+      return record;
+    },
+    [notify]
+  );
+
+  const deleteAjusteInventario = useCallback(
+    (ajusteId) => {
+      setData((prev) => ({
+        ...prev,
+        ajustesInventario: (prev.ajustesInventario || []).filter((a) => a.id !== ajusteId),
+      }));
+      notify(`Ajuste ${ajusteId} eliminado.`, 'info');
+    },
+    [notify]
+  );
+
+  const applyAjusteInventario = useCallback(
+    (ajustePayload) => {
+      const id = ajustePayload.id || `AJ-${Date.now().toString().slice(-5)}`;
+      const isSalida = ajustePayload.tipo === 'SALIDA';
+      const bodega = ajustePayload.bodega || 'Sucursal';
+      const nowIso = new Date().toISOString();
+
+      setData((prev) => {
+        const nextKardex = [...(prev.kardex || [])];
+        const nextProducts = prev.productos.map((p) => {
+          const line = (ajustePayload.lineas || []).find((l) => l.productId === p.id);
+          if (!line) return p;
+          const delta = isSalida ? -Math.abs(Number(line.cantidad) || 0) : Math.abs(Number(line.cantidad) || 0);
+          const nextSuc = bodega === 'Sucursal' ? Math.max(0, (Number(p.stockSucursal) || 0) + delta) : Number(p.stockSucursal) || 0;
+          const nextBod = bodega !== 'Sucursal' ? Math.max(0, (Number(p.stockBodega) || 0) + delta) : Number(p.stockBodega) || 0;
+
+          nextKardex.unshift({
+            id: `KDX-${Date.now()}-${Math.floor(Math.random() * 999)}`,
+            fecha: nowIso,
+            tipo: isSalida ? 'AJUSTE_SALIDA' : 'AJUSTE_ENTRADA',
+            documento: id,
+            bodega,
+            productId: p.id,
+            codigo: p.codigo,
+            producto: p.descripcion,
+            cantidad: delta,
+            costoUnitario: Number(line.costoUnitario) || Number(p.costoActual) || 0,
+            costoTotal: Math.abs(delta) * (Number(line.costoUnitario) || Number(p.costoActual) || 0),
+            saldoResultante: bodega === 'Sucursal' ? nextSuc : nextBod,
+            usuario: ajustePayload.usuario || 'Inventario',
+            comentario: ajustePayload.comentario || '',
+          });
+
+          return { ...p, stockSucursal: nextSuc, stockBodega: nextBod };
+        });
+
+        const appliedRecord = { ...ajustePayload, id, estado: 'Aplicado', aplicadoEn: nowIso };
+        const exists = (prev.ajustesInventario || []).some((a) => a.id === id);
+        const nextAjustes = exists
+          ? prev.ajustesInventario.map((a) => (a.id === id ? appliedRecord : a))
+          : [appliedRecord, ...(prev.ajustesInventario || [])];
+
+        return {
+          ...prev,
+          productos: nextProducts,
+          ajustesInventario: nextAjustes,
+          kardex: nextKardex,
+        };
+      });
+
+      notify(`Ajuste ${id} (${isSalida ? 'Salida' : 'Entrada'}) aplicado al inventario y Kardex.`, 'success');
+      return id;
+    },
+    [notify]
+  );
+
+  // 18. Toma Física: guarda conteo y genera automáticamente ajustes de Entrada (sobrantes) y Salida (faltantes)
+  const applyTomaFisica = useCallback(
+    ({ bodega = 'Sucursal', categoria = 'Todas', comentario = '', conteos = [] }) => {
+      const tomaId = `TF-${Date.now().toString().slice(-5)}`;
+      const sobrantes = conteos.filter((c) => c.diferencia > 0);
+      const faltantes = conteos.filter((c) => c.diferencia < 0);
+
+      let entradaId = null;
+      let salidaId = null;
+      if (sobrantes.length > 0) {
+        entradaId = applyAjusteInventario({
+          tipo: 'ENTRADA',
+          bodega,
+          fecha: new Date().toISOString().slice(0, 10),
+          comentario: `Ajuste automático por Toma Física ${tomaId} (Sobrantes) ${comentario}`,
+          lineas: sobrantes.map((s) => ({
+            productId: s.productId,
+            codigo: s.codigo,
+            nombre: s.nombre,
+            cantidad: Math.abs(s.diferencia),
+            costoUnitario: s.costoUnitario,
+          })),
+        });
+      }
+      if (faltantes.length > 0) {
+        salidaId = applyAjusteInventario({
+          tipo: 'SALIDA',
+          bodega,
+          fecha: new Date().toISOString().slice(0, 10),
+          comentario: `Ajuste automático por Toma Física ${tomaId} (Faltantes) ${comentario}`,
+          lineas: faltantes.map((f) => ({
+            productId: f.productId,
+            codigo: f.codigo,
+            nombre: f.nombre,
+            cantidad: Math.abs(f.diferencia),
+            costoUnitario: f.costoUnitario,
+          })),
+        });
+      }
+
+      const tomaRecord = {
+        id: tomaId,
+        fecha: new Date().toISOString(),
+        bodega,
+        categoria,
+        comentario,
+        totalArticulos: conteos.length,
+        totalSobrantes: sobrantes.reduce((a, s) => a + s.diferencia, 0),
+        totalFaltantes: faltantes.reduce((a, f) => a + Math.abs(f.diferencia), 0),
+        ajusteEntradaId: entradaId,
+        ajusteSalidaId: salidaId,
+        conteos,
+      };
+      setData((prev) => ({
+        ...prev,
+        tomasFisicas: [tomaRecord, ...(prev.tomasFisicas || [])],
+      }));
+      notify(`Toma Física ${tomaId} aplicada. Ajustes generados: ${[entradaId, salidaId].filter(Boolean).join(', ') || 'Sin diferencias'}.`, 'success');
+      return tomaRecord;
+    },
+    [applyAjusteInventario, notify]
+  );
+
   const value = {
     data,
     isOfflineMode,
@@ -992,6 +1509,13 @@ export function PosNuevoProvider({ children }) {
     toggleClienteActivo,
     deleteCliente,
     updateListasPrecios,
+    addCategoria,
+    deleteCategoria,
+    applyPurchaseAndUpdateCatalog,
+    saveAjusteInventario,
+    deleteAjusteInventario,
+    applyAjusteInventario,
+    applyTomaFisica,
     buildSignedXmlV44,
     buildHaciendaResponseXml,
   };

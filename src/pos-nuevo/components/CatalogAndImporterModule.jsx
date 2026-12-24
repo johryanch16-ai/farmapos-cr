@@ -13,8 +13,10 @@ import {
   Trash2,
   Eraser,
   History,
+  FileCode2,
 } from 'lucide-react';
 import { usePosNuevo } from '../store/PosNuevoContext';
+import ImportXmlPurchaseModal from './ImportXmlPurchaseModal';
 import {
   CABYS_CATALOGO_FARMACIA,
   CODIGOS_IMPUESTO_V44,
@@ -74,6 +76,7 @@ export default function CatalogAndImporterModule() {
   const [cabysQuery, setCabysQuery] = useState('');
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   const [confirmKeepNamesOpen, setConfirmKeepNamesOpen] = useState(false);
+  const [xmlModalOpen, setXmlModalOpen] = useState(false);
 
   // Excel/CSV Importer state
   const [rawRows, setRawRows] = useState([]);
@@ -302,6 +305,12 @@ export default function CatalogAndImporterModule() {
                 </button>
               </>
             )}
+            <button
+              onClick={() => setXmlModalOpen(true)}
+              className="pn-btn-indigo inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold"
+            >
+              <FileCode2 className="h-4 w-4" /> Importar Factura XML
+            </button>
             <button
               onClick={() => setEditingForm(structuredClone(EMPTY_FORM))}
               className="pn-btn-primary inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold"
@@ -1005,6 +1014,7 @@ export default function CatalogAndImporterModule() {
           </form>
         </div>
       )}
+      <ImportXmlPurchaseModal isOpen={xmlModalOpen} onClose={() => setXmlModalOpen(false)} />
     </div>
   );
 }

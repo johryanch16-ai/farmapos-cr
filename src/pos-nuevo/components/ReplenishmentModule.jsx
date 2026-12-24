@@ -7,14 +7,19 @@ import {
   AlertTriangle,
   CheckCircle2,
   SlidersHorizontal,
+  FolderPlus,
+  X,
+  Trash2,
 } from 'lucide-react';
 import { usePosNuevo } from '../store/PosNuevoContext';
 import { formatCRC } from '../data/haciendaConstants';
 
 export default function ReplenishmentModule() {
-  const { data, updateReplenishmentParams, createPurchaseOrder, notify } = usePosNuevo();
+  const { data, updateReplenishmentParams, createPurchaseOrder, addCategoria, deleteCategoria, notify } = usePosNuevo();
   const [abcFilter, setAbcFilter] = useState('TODOS');
   const [onlyShortage, setOnlyShortage] = useState(false);
+  const [catModalOpen, setCatModalOpen] = useState(false);
+  const [newCatName, setNewCatName] = useState('');
 
   const diasAnalizados = Math.max(1, Number(data.parametrosReposicion?.diasAnalizados) || 90);
   const diasAbasto = Math.max(1, Number(data.parametrosReposicion?.diasAbasto) || 15);
@@ -165,6 +170,13 @@ export default function ReplenishmentModule() {
             />
           </div>
 
+          <button
+            onClick={() => setCatModalOpen(true)}
+            className="pn-btn-outline inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold"
+            title="Crear o administrar categorías de productos"
+          >
+            <FolderPlus className="h-4 w-4 text-indigo-600" /> Categorías ({(data.categorias || []).length})
+          </button>
           <button
             onClick={handleExportExcel}
             className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
@@ -330,6 +342,64 @@ export default function ReplenishmentModule() {
                 </div>
               </div>
             ))}
+          </div>
+        </div>
+      )}
+      {/* Modal de Gestión de Categorías desde Pedidos */}
+      {catModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">Gestión de Categorías</h3>
+                <p className="text-xs text-slate-500">
+                  Las categorías creadas aquí aparecen al instante en Caja &amp; Preventa y en Compras XML.
+                </p>
+              </div>
+              <button onClick={() => setCatModalOpen(false)} className="text-slate-400 hover:text-slate-700">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex gap-2">
+              <input
+                type="text"
+                placeholder="Ej. Pediatría, Ortopedia, Suplementos..."
+                value={newCatName}
+                onChange={(e) => setNewCatName(e.target.value)}
+                className="flex-1 rounded-xl border border-slate-200 px-3 py-2 text-xs"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  if (!newCatName.trim()) return;
+                  addCategoria(newCatName.trim());
+                  setNewCatName('');
+                }}
+                className="pn-btn-primary rounded-xl px-4 py-2 text-xs font-bold"
+              >
+                Agregar
+              </button>
+            </div>
+
+            <div className="max-h-56 overflow-y-auto space-y-1.5">
+              {(data.categorias || []).map((cat) => (
+                <div
+                  key={cat}
+                  className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
+                >
+                  <span className="font-bold text-slate-800">{cat}</span>
+                  <button
+                    type="button"
+                    onClick={() => deleteCategoria(cat)}
+                    className="rounded p-1 text-rose-500 hover:bg-rose-50"
+                    title="Eliminar categoría"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       )}

@@ -11,6 +11,8 @@ import {
   CheckCircle2,
   Plus,
   X,
+  SlidersHorizontal,
+  BellRing,
 } from 'lucide-react';
 import { usePosNuevo } from '../store/PosNuevoContext';
 import {
@@ -67,6 +69,95 @@ export default function HaciendaConfigModule() {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
+      {/* Parámetros Generales: Base de Costo, Listas en Compras y Alertas por Correo */}
+      <div className="pn-card p-5 space-y-4">
+        <div className="flex items-center gap-2.5 border-b border-slate-100 pb-3">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+            <SlidersHorizontal className="h-5 w-5" />
+          </div>
+          <div>
+            <h2 className="text-sm font-bold text-slate-900">
+              Parámetros Generales: Cálculo de Precios y Alertas Automáticas
+            </h2>
+            <p className="text-xs text-slate-500">
+              Define la base de costo para márgenes en Compras y el umbral de alertas automáticas por correo.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+          <div className="md:col-span-4">
+            <label className="block text-xs font-bold text-slate-600 mb-1.5">
+              Base de costo para cálculo de precios
+            </label>
+            <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1">
+              <button
+                type="button"
+                onClick={() => setForm({ ...form, baseCostoCalculo: 'promedio' })}
+                className={`rounded-lg py-2 text-xs font-bold transition ${
+                  (form.baseCostoCalculo || 'promedio') === 'promedio'
+                    ? 'bg-emerald-600 text-white shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Costo promedio
+              </button>
+              <button
+                type="button"
+                onClick={() => setForm({ ...form, baseCostoCalculo: 'ultimo' })}
+                className={`rounded-lg py-2 text-xs font-bold transition ${
+                  form.baseCostoCalculo === 'ultimo'
+                    ? 'bg-indigo-600 text-white shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Último costo
+              </button>
+            </div>
+          </div>
+
+          <div className="md:col-span-2">
+            <label className="block text-xs font-bold text-slate-600 mb-1.5">Listas en Compras</label>
+            <select
+              value={form.nivelesPrecioActivos ?? 3}
+              onChange={(e) => setForm({ ...form, nivelesPrecioActivos: Number(e.target.value) })}
+              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold"
+            >
+              <option value={2}>2 niveles</option>
+              <option value={3}>3 niveles</option>
+            </select>
+          </div>
+
+          <div className="md:col-span-2">
+            <label className="block text-xs font-bold text-slate-600 mb-1.5 flex items-center gap-1">
+              <BellRing className="h-3.5 w-3.5 text-amber-600" /> Umbral Alerta (%)
+            </label>
+            <input
+              type="number"
+              min={1}
+              max={100}
+              step={0.5}
+              value={form.umbralAlertaVariacionPct ?? 5}
+              onChange={(e) => setForm({ ...form, umbralAlertaVariacionPct: Number(e.target.value) || 5 })}
+              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-mono font-bold"
+            />
+          </div>
+
+          <div className="md:col-span-4">
+            <label className="block text-xs font-bold text-slate-600 mb-1.5">
+              Correos destinatarios de alertas (separados por coma)
+            </label>
+            <input
+              type="text"
+              placeholder="compras@farmacia.com, gerencia@farmacia.com"
+              value={form.correosAlertasCosto || ''}
+              onChange={(e) => setForm({ ...form, correosAlertasCosto: e.target.value })}
+              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs"
+            />
+          </div>
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         {/* Datos del Contribuyente */}
         <div className="lg:col-span-7 pn-card p-5 space-y-4">

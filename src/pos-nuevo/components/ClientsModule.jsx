@@ -73,6 +73,15 @@ export default function ClientsModule() {
     setModalOpen(true);
   };
 
+  const openHaciendaModal = (client) => {
+    setEditingClient({
+      ...client,
+      registradoHacienda: true,
+      actividadEconomica: client.actividadEconomica || '477201',
+    });
+    setModalOpen(true);
+  };
+
   const handleSave = (formValues) => {
     upsertCliente(formValues);
     setModalOpen(false);
@@ -255,6 +264,13 @@ export default function ClientsModule() {
 
                       <td className="px-4 py-3 text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1.5">
+                          <button
+                            onClick={() => openHaciendaModal(c)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-[11px] font-bold text-indigo-700 hover:bg-indigo-100"
+                            title="Gestionar datos fiscales / Facturación Electrónica v4.4"
+                          >
+                            <Building2 className="h-3.5 w-3.5" /> Facturación / Hacienda
+                          </button>
                           <button
                             onClick={() => openEditModal(c)}
                             className="pn-btn-outline inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold"

@@ -220,6 +220,8 @@ export function parseSupplierXml(xmlText) {
   const clave = getTag(xml, ['Clave']) || buildClave50({ cedula: '3101999999', consecutivo20: buildConsecutivo20('001', '00001', '01', 1) });
   const consecutivo = getTag(xml, ['NumeroConsecutivo']) || clave.slice(21, 41);
   const fechaEmision = getTag(xml, ['FechaEmision']) || new Date().toISOString();
+  const moneda = getTag(xml, ['CodigoMoneda']) || 'CRC';
+  const tipoCambio = parseFloat(getTag(xml, ['TipoCambio'])) || 1;
 
   const emisorNode = xml.getElementsByTagName('Emisor')[0] || xml;
   const proveedorNombre = getTag(emisorNode, ['Nombre', 'NombreComercial']) || 'Proveedor Sin Nombre';
@@ -231,20 +233,27 @@ export function parseSupplierXml(xmlText) {
     const codCom = node.getElementsByTagName('CodigoComercial')[0];
     const codigo = codCom ? getTag(codCom, ['Codigo']) : `XML-${idx + 1}`;
     const descripcion = getTag(node, ['Detalle']) || `Artículo XML #${idx + 1}`;
+    const unidad = getTag(node, ['UnidadMedida']) || 'Unid';
     const cantidad = parseFloat(getTag(node, ['Cantidad'])) || 1;
     const precioUnitario = parseFloat(getTag(node, ['PrecioUnitario'])) || 0;
+    const descuentoNode = node.getElementsByTagName('Descuento')[0];
+    const descuentoMonto = descuentoNode ? parseFloat(getTag(descuentoNode, ['MontoDescuento'])) || 0 : 0;
     const impuestoNode = node.getElementsByTagName('Impuesto')[0];
     const tarifaIva = impuestoNode ? parseFloat(getTag(impuestoNode, ['Tarifa'])) || 0 : 0;
+    const tarifaIvaCodigo = impuestoNode ? getTag(impuestoNode, ['CodigoTarifaIVA', 'CodigoTarifa']) || '' : '';
     const impuestoMonto = impuestoNode ? parseFloat(getTag(impuestoNode, ['Monto'])) || 0 : 0;
-    const totalLinea = parseFloat(getTag(node, ['MontoTotalLinea'])) || cantidad * precioUnitario + impuestoMonto;
+    const totalLinea = parseFloat(getTag(node, ['MontoTotalLinea'])) || cantidad * precioUnitario - descuentoMonto + impuestoMonto;
 
     return {
       codigo,
       cabys,
       descripcion,
+      unidad,
       cantidad,
       costoUnitario: precioUnitario,
+      descuentoMonto,
       tarifaIva,
+      tarifaIvaCodigo,
       impuestoMonto,
       totalLinea,
     };
@@ -259,6 +268,8 @@ export function parseSupplierXml(xmlText) {
     claveProveedor: clave,
     consecutivoProveedor: consecutivo,
     fechaEmision,
+    moneda,
+    tipoCambio,
     proveedorNombre,
     proveedorCedula,
     items,

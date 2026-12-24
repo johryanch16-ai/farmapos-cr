@@ -1,5 +1,16 @@
 import { buildClave50, buildConsecutivo20 } from '../services/haciendaV44Service';
 
+export const DEFAULT_CATEGORIAS = [
+  'Analgésicos',
+  'Antibióticos',
+  'Crónicos',
+  'Gastrointestinal',
+  'Dermocosmética',
+  'Vitaminas',
+  'Insumos Médicos',
+  'General',
+];
+
 export const DEFAULT_LISTAS_PRECIOS = [
   { id: 'detalle', nombre: 'Detalle', descripcion: 'Precio público general en mostrador' },
   { id: 'mayorista', nombre: 'Mayorista', descripcion: 'Precio por volumen / clínicas' },
@@ -71,6 +82,8 @@ export const DEFAULT_EMISOR_CONFIG = {
   correosCierreCaja: 'gerencia@farmavidacr.com, contabilidad@farmavidacr.com',
   correosAlertasCosto: 'compras@farmavidacr.com, gerencia@farmavidacr.com',
   umbralAlertaVariacionPct: 5,
+  baseCostoCalculo: 'promedio', // 'promedio' | 'ultimo'
+  nivelesPrecioActivos: 3, // 2 | 3
   margenMinimoGlobalPct: 18,
   sucursal: '001',
   terminal: '00001',
@@ -499,14 +512,70 @@ export function createSeedState() {
   ];
 
   return {
-    productos: createSeedProducts(),
+    productos: createSeedProducts().map((p) => ({
+      ...p,
+      costoPromedio: p.costoActual,
+      ultimoCosto: p.costoActual,
+    })),
+    categorias: [...DEFAULT_CATEGORIAS],
     clientes: structuredClone(DEFAULT_CLIENTES),
     listasPrecios: structuredClone(DEFAULT_LISTAS_PRECIOS),
     ventas,
     preventas,
     cierresCaja: [],
     ordenesCompra: [],
+    compras: [],
     comprasRecibidas,
+    ajustesInventario: [],
+    tomasFisicas: [],
+    kardex: [
+      {
+        id: 'KDX-001',
+        fecha: new Date(Date.now() - 3600 * 1000 * 3).toISOString(),
+        tipo: 'VENTA',
+        documento: cons1,
+        bodega: 'Sucursal',
+        productId: 'PN-001',
+        codigo: 'MED-001',
+        producto: 'Acetaminofén 500mg Caja x 20 Tabletas',
+        cantidad: -2,
+        costoUnitario: 1510,
+        costoTotal: 3020,
+        saldoResultante: 18,
+        usuario: 'Cajero Principal',
+      },
+    ],
+    bitacoraCostos: [
+      {
+        id: 'BC-001',
+        fecha: new Date(Date.now() - 86400 * 1000 * 2).toISOString(),
+        productId: 'PN-001',
+        codigo: 'MED-001',
+        producto: 'Acetaminofén 500mg Caja x 20 Tabletas',
+        valorAnterior: 1420,
+        valorNuevo: 1510,
+        diferencia: 90,
+        variacionPct: 6.34,
+        usuario: 'Compras / CEFA',
+        origen: 'Compra Inicial',
+      },
+    ],
+    bitacoraPrecios: [
+      {
+        id: 'BP-001',
+        fecha: new Date(Date.now() - 86400 * 1000 * 2).toISOString(),
+        productId: 'PN-006',
+        codigo: 'DER-006',
+        producto: 'Bloqueador Solar FPS 50+ Toque Seco 50mL',
+        lista: 'Detalle',
+        valorAnterior: 17500,
+        valorNuevo: 18900,
+        diferencia: 1400,
+        variacionPct: 8.0,
+        usuario: 'Administración',
+        origen: 'Ajuste Lista Detalle',
+      },
+    ],
     alertasCorreo,
     emisor,
     parametrosReposicion: {
@@ -548,7 +617,12 @@ export function createZeroedState(currentState, clearCatalog = true) {
   };
 
   return {
-    productos: zeroedProducts,
+    productos: zeroedProducts.map((p) => ({
+      ...p,
+      costoPromedio: 0,
+      ultimoCosto: 0,
+    })),
+    categorias: currentState?.categorias ? [...currentState.categorias] : [...DEFAULT_CATEGORIAS],
     clientes: [],
     listasPrecios: currentState?.listasPrecios
       ? structuredClone(currentState.listasPrecios)
@@ -557,7 +631,13 @@ export function createZeroedState(currentState, clearCatalog = true) {
     preventas: [],
     cierresCaja: [],
     ordenesCompra: [],
+    compras: [],
     comprasRecibidas: [],
+    ajustesInventario: [],
+    tomasFisicas: [],
+    kardex: [],
+    bitacoraCostos: [],
+    bitacoraPrecios: [],
     alertasCorreo: [],
     emisor: baseEmisor,
     parametrosReposicion: {

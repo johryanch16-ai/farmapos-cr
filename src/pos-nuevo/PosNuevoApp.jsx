@@ -18,6 +18,10 @@ import {
   Info,
   BellRing,
   Users,
+  ShoppingBag,
+  ArrowLeftRight,
+  History,
+  FileBarChart2,
 } from 'lucide-react';
 import { PosNuevoProvider, usePosNuevo } from './store/PosNuevoContext';
 import PosTerminalModule from './components/PosTerminalModule';
@@ -29,17 +33,25 @@ import HaciendaMonitorModule from './components/HaciendaMonitorModule';
 import HaciendaConfigModule from './components/HaciendaConfigModule';
 import LowStockAlertsModule from './components/LowStockAlertsModule';
 import ClientsModule from './components/ClientsModule';
+import PurchasesModule from './components/PurchasesModule';
+import InventoryAdjustmentsModule from './components/InventoryAdjustmentsModule';
+import AuditLogsModule from './components/AuditLogsModule';
+import ReportsModule from './components/ReportsModule';
 
 const NAV_ITEMS = [
   { id: 'pos', label: 'Caja & Preventa', short: 'POS', icon: ShoppingCart },
   { id: 'clientes', label: 'Clientes', short: 'Clientes', icon: Users },
+  { id: 'compras', label: 'Compras & XML', short: 'Compras', icon: ShoppingBag },
+  { id: 'ajustes', label: 'Ajustes & Toma', short: 'Ajustes', icon: ArrowLeftRight },
   { id: 'cierre', label: 'Cierre de Caja', short: 'Cierre', icon: Calculator },
   { id: 'costos', label: 'Costos & Precios', short: 'Costos', icon: TrendingUp },
   { id: 'alertas', label: 'Alertas Stock', short: 'Alertas', icon: BellRing },
   { id: 'reposicion', label: 'Pedidos Sugeridos', short: 'Pedidos', icon: BarChart3 },
   { id: 'catalogo', label: 'Catálogo & Excel', short: 'Catálogo', icon: Package },
+  { id: 'bitacoras', label: 'Bitácoras', short: 'Bitác.', icon: History },
+  { id: 'reportes', label: 'Reportes', short: 'Reportes', icon: FileBarChart2 },
   { id: 'hacienda', label: 'Monitor v4.4', short: 'Hacienda', icon: FileCheck2 },
-  { id: 'config', label: 'Config. Tributaria', short: 'TRIBU-CR', icon: Settings2 },
+  { id: 'config', label: 'Config. Tributaria', short: 'Config', icon: Settings2 },
 ];
 
 function PosNuevoShell() {
@@ -194,11 +206,15 @@ function PosNuevoShell() {
       <main className="mx-auto max-w-[1440px] px-3 sm:px-5 pt-4">
         {activeTab === 'pos' && <PosTerminalModule onNavigate={setActiveTab} />}
         {activeTab === 'clientes' && <ClientsModule />}
+        {activeTab === 'compras' && <PurchasesModule />}
+        {activeTab === 'ajustes' && <InventoryAdjustmentsModule />}
         {activeTab === 'cierre' && <CashCloseModule />}
         {activeTab === 'costos' && <CostPricingMonitorModule />}
         {activeTab === 'alertas' && <LowStockAlertsModule onNavigate={setActiveTab} />}
         {activeTab === 'reposicion' && <ReplenishmentModule />}
         {activeTab === 'catalogo' && <CatalogAndImporterModule />}
+        {activeTab === 'bitacoras' && <AuditLogsModule />}
+        {activeTab === 'reportes' && <ReportsModule />}
         {activeTab === 'hacienda' && <HaciendaMonitorModule />}
         {activeTab === 'config' && <HaciendaConfigModule />}
       </main>
